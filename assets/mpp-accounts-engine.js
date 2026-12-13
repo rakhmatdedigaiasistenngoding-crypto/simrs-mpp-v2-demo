@@ -17,7 +17,6 @@
         roleCatalog: [],
         activeAcctKey: '',
         activeRoleName: 'MANAJEMEN PELAYANAN PASIEN V2.1',
-        devLayoutOverride: null, // 'topnav' | 'sidebar' | null
         onChangeCallback: null,
         onNavigateCallback: null,
 
@@ -26,7 +25,6 @@
             this.roleCatalog = Array.isArray(cfg.roleCatalog) ? cfg.roleCatalog : [];
             this.activeAcctKey = cfg.activeAcctKey || (this.accounts[0] ? this.accounts[0].acct_key : '');
             this.activeRoleName = cfg.activeRoleName || 'MANAJEMEN PELAYANAN PASIEN V2.1';
-            this.devLayoutOverride = cfg.devLayoutOverride || null;
             this.onChangeCallback = cfg.onChange || null;
             this.onNavigateCallback = cfg.onNavigate || null;
             this._ensureValidSelection();
@@ -44,10 +42,14 @@
                 return String(r.nama_role).toUpperCase() === String(this.activeRoleName).toUpperCase();
             }, this);
             if (!hasRole) {
-                var mppRole = roles.find(function (r) {
-                    return String(r.nama_role).toUpperCase().indexOf('MANAJEMEN PELAYANAN PASIEN') !== -1;
-                });
-                this.activeRoleName = mppRole ? mppRole.nama_role : (roles[0] ? roles[0].nama_role : 'UNSET');
+                if (acct.is_dokter && acct.role_utama) {
+                    this.activeRoleName = acct.role_utama;
+                } else {
+                    var mppRole = roles.find(function (r) {
+                        return String(r.nama_role).toUpperCase().indexOf('MANAJEMEN PELAYANAN PASIEN') !== -1;
+                    });
+                    this.activeRoleName = mppRole ? mppRole.nama_role : (roles[0] ? roles[0].nama_role : 'UNSET');
+                }
             }
         },
 
@@ -81,16 +83,7 @@
         getEffectiveLayoutMode: function () {
             var acct = this.getActiveAccount();
             if (!acct) return 'sidebar';
-            var roleObj = this.getActiveRoleObj();
-            var roleLayout = roleObj ? String(roleObj.layout_type || 'sidebar') : 'sidebar';
-
-            if (acct.is_developer && (this.devLayoutOverride === 'topnav' || this.devLayoutOverride === 'sidebar')) {
-                return this.devLayoutOverride;
-            }
-            if (acct.is_dokter && (roleLayout === 'topnav' || roleLayout === 'multi')) {
-                return 'topnav';
-            }
-            if (roleLayout === 'topnav') {
+            if (acct.default_layout_mode === 'topnav' || acct.is_dokter) {
                 return 'topnav';
             }
             return 'sidebar';
@@ -113,14 +106,15 @@
             var found = this.accounts.find(function (a) { return a.acct_key === acctKey; });
             if (!found) return;
             this.activeAcctKey = found.acct_key;
-            this.devLayoutOverride = null;
             if (optionalRoleName) {
                 this.activeRoleName = optionalRoleName;
+            } else if (found.is_dokter) {
+                this.activeRoleName = found.default_active_role || found.role_utama || 'Dokter IGD [Jiwa]';
             } else {
                 var mppRole = (found.roles || []).find(function (r) {
                     return String(r.nama_role).toUpperCase().indexOf('MANAJEMEN PELAYANAN PASIEN') !== -1;
                 });
-                this.activeRoleName = mppRole ? mppRole.nama_role : (found.default_active_role || (found.roles[0] ? found.roles[0].nama_role : 'UNSET'));
+                this.activeRoleName = found.default_active_role || (mppRole ? mppRole.nama_role : (found.roles[0] ? found.roles[0].nama_role : 'UNSET'));
             }
             this._ensureValidSelection();
             this._emitChange('switch_account');
@@ -132,31 +126,24 @@
             this._emitChange('switch_role');
         },
 
-        toggleDevLayout: function () {
-            var acct = this.getActiveAccount();
-            if (!acct || !acct.is_developer) return;
-            var cur = this.getEffectiveLayoutMode();
-            this.devLayoutOverride = (cur === 'topnav') ? 'sidebar' : 'topnav';
-            this._emitChange('toggle_dev_layout');
-        },
-
         _emitChange: function (reason) {
             if (typeof this.onChangeCallback === 'function') {
                 this.onChangeCallback({
                     reason: reason,
                     acctKey: this.activeAcctKey,
                     roleName: this.activeRoleName,
-                    devLayoutOverride: this.devLayoutOverride,
                     accounts: this.accounts,
                     roleCatalog: this.roleCatalog
                 });
             }
         },
 
-        renderHeaderAndSidebar: function ($headerMount, $sidebarMount, activeRoute) {
+        renderHeaderAndSidebar: function ($headerMount, $sidebarMount, activeRoute, extras) {
             this.applyBodyClasses();
             var acct = this.getActiveAccount();
             if (!acct) return;
+            var ex = extras || {};
+            var evalCount = Number(ex.evalCount || 0);
             var mode = this.getEffectiveLayoutMode();
             var roleObj = this.getActiveRoleObj();
             var roleLabel = roleObj ? roleObj.nama_role : (this.activeRoleName || 'UNSET');
@@ -174,9 +161,9 @@
                 $sidebarMount.empty();
                 var topMenusHtml = '';
 
-                // Dashboard Link
-                var isDashMain = (activeRoute.page === 'role_context');
-                topMenusHtml += '<li class="' + (isDashMain ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="role_home"><i class="fa fa-desktop"></i> <span>Dashboard</span></a></li>';
+                // Dashboard Link (Dokter -> Dashboard Dokter)
+                var isDashMain = (activeRoute.page === 'dokter_dashboard' || activeRoute.page === 'role_context');
+                topMenusHtml += '<li class="' + (isDashMain ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="dokter_dashboard"><i class="fa fa-desktop"></i> <span>Dashboard</span></a></li>';
 
                 if (acct.is_dokter) {
                     var units = acct.dokter_units || [];
@@ -208,20 +195,6 @@
                             + '<li><a href="#" class="js-nav-action" data-nav="role_submenu" data-label="IGD - Jadwal Dinas">Jadwal Dinas</a></li>'
                             + '</ul></li>';
                     }
-                } else {
-                    // Non-dokter di mode Topnav (misal Developer toggle topnav)
-                    var roleMenus = (roleObj && roleObj.menus) ? roleObj.menus : [];
-                    roleMenus.forEach(function (mn) {
-                        var mUpper = String(mn.nama_menu || '').toUpperCase();
-                        if (mUpper.indexOf('MANAJEMEN PELAYANAN PASIEN') !== -1) return;
-                        topMenusHtml += '<li class="dropdown">'
-                            + '<a href="#" class="dropdown-toggle" data-toggle="dropdown"><i class="' + esc(mn.icon || 'fa fa-folder') + '"></i> <span>' + esc(mn.nama_menu) + '</span> <span class="caret"></span></a>'
-                            + '<ul class="dropdown-menu" role="menu">';
-                        (mn.submenus || []).forEach(function (sb) {
-                            topMenusHtml += '<li><a href="#" class="js-nav-action" data-nav="role_submenu" data-label="' + esc(mn.nama_menu + ' - ' + sb.nama_sub_menu) + '"><i class="' + esc(sb.icon || 'fa fa-circle-o') + '"></i> ' + esc(sb.nama_sub_menu) + '</a></li>';
-                        });
-                        topMenusHtml += '</ul></li>';
-                    });
                 }
 
                 if (hasMpp) {
@@ -234,17 +207,18 @@
                 }
 
                 topMenusHtml += '<li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span>Catatan User</span> <span class="label label-info">Helpdesk</span></a></li>';
+                topMenusHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-star-half-o"></i> <span>Evaluasi UAT</span> <span class="label label-warning">' + (evalCount > 0 ? evalCount : 'Form') + '</span></a></li>';
 
                 var hakStr = acct.is_dokter ? 'DOKTER' : esc(roleLabel.toUpperCase());
                 var switchBtnTop = hasMultiRole
-                    ? '<li class="user-footer" style="width:100%; padding:5px; background:#f8f9fa;"><a href="#" class="btn btn-default btn-flat text-blue js-open-role-switch" style="width:100%; font-weight:bold;"><i class="fa fa-sign-in"></i> Beralih Akun</a></li>'
+                    ? '<li class="user-footer" style="width:100%; padding:5px; background:#f8f9fa;"><a href="#" class="btn btn-default btn-flat text-blue js-open-role-switch" style="width:100%; font-weight:bold;"><i class="fa fa-exchange"></i> Beralih Role (' + (acct.roles || []).length + ')</a></li>'
                     : '';
 
                 $headerMount.html(
                     '<nav class="navbar navbar-static-top">'
                     + '<div class="container-fluid" style="padding:0 15px;">'
                     + '  <div class="navbar-header">'
-                    + '    <a href="#" class="navbar-brand js-nav-action" data-nav="mpp_dashboard"><img src="assets/jasmine_logo_admin.png" width="25" style="margin-right:8px; margin-top:-3px; display:inline-block;" alt="Logo"><b>SIMRS</b>Jasmine</a>'
+                    + '    <a href="#" class="navbar-brand js-nav-action" data-nav="' + (acct.is_dokter ? 'dokter_dashboard' : 'mpp_dashboard') + '"><img src="assets/jasmine_logo_admin.png" width="25" style="margin-right:8px; margin-top:-3px; display:inline-block;" alt="Logo"><b>SIMRS</b>Jasmine</a>'
                     + '    <button type="button" class="navbar-toggle collapsed" data-toggle="collapse" data-target="#simrs-topnav-collapse"><i class="fa fa-bars"></i></button>'
                     + '  </div>'
                     + '  <div class="collapse navbar-collapse pull-left" id="simrs-topnav-collapse"><ul class="nav navbar-nav">' + topMenusHtml + '</ul></div>'
@@ -263,8 +237,8 @@
                     + '        </li>'
                     +          switchBtnTop
                     + '        <li class="user-footer">'
-                    + '          <div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-picker">Ganti Akun</a></div>'
-                    + '          <div class="pull-right"><a href="#" class="btn btn-default btn-flat js-open-acct-settings">Pengaturan</a></div>'
+                    + '          <div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
+                    + '          <div class="pull-right"><a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff;"><i class="fa fa-sign-out"></i> Sign Out</a></div>'
                     + '        </li>'
                     + '      </ul>'
                     + '    </li>'
@@ -272,10 +246,10 @@
                     + '</div></nav>'
                 );
             } else {
-                // SIDEBAR MODE (Non-Dokter atau Dev Toggle Sidebar)
+                // SIDEBAR MODE PERMANEN (Non-Dokter)
                 var hakSide = acct.is_dokter ? 'DOKTER' : esc(roleLabel.toUpperCase());
                 var switchBtnSide = hasMultiRole
-                    ? '<li class="user-footer" style="width:100%; padding:5px; background:#f8f9fa;"><a href="#" class="btn btn-default btn-flat text-blue js-open-role-switch" style="text-align:center; width:100%; font-weight:bold;"><i class="fa fa-sign-in"></i> Beralih Akun</a></li>'
+                    ? '<li class="user-footer" style="width:100%; padding:5px; background:#f8f9fa;"><a href="#" class="btn btn-default btn-flat text-blue js-open-role-switch" style="text-align:center; width:100%; font-weight:bold;"><i class="fa fa-exchange"></i> Beralih Role (' + (acct.roles || []).length + ')</a></li>'
                     : '';
 
                 $headerMount.html(
@@ -287,6 +261,7 @@
                     + '  <a href="#" class="sidebar-toggle js-toggle-sidebar" role="button"><span class="sr-only">Toggle navigation</span></a>'
                     + '  <div class="navbar-custom-menu"><ul class="nav navbar-nav">'
                     + '    <li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span class="hidden-xs">Catatan User</span></a></li>'
+                    + '    <li><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-star-half-o"></i> <span class="hidden-xs">Evaluasi UAT</span> <span class="label label-warning">' + (evalCount > 0 ? evalCount : 'Form') + '</span></a></li>'
                     + '    <li><a href="#" onclick="return false;"><span class="hidden-xs">' + dateStr + '</span> <span id="simrsClock">' + timeStr + '</span></a></li>'
                     + '    <li class="hidden-sm hidden-xs"><a href="#" class="js-open-role-switch" title="Klik untuk beralih role">Hak Akses User | <b><i class="fa fa-user"></i> ' + hakSide + '</b></a></li>'
                     + '    <li class="dropdown user user-menu">'
@@ -301,8 +276,8 @@
                     + '        </li>'
                     +          switchBtnSide
                     + '        <li class="user-footer">'
-                    + '          <div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-picker">Ganti Akun</a></div>'
-                    + '          <div class="pull-right"><a href="#" class="btn btn-default btn-flat js-open-acct-settings">Pengaturan</a></div>'
+                    + '          <div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
+                    + '          <div class="pull-right"><a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff;"><i class="fa fa-sign-out"></i> Sign Out</a></div>'
                     + '        </li>'
                     + '      </ul>'
                     + '    </li>'
@@ -310,7 +285,7 @@
                     + '</nav>'
                 );
 
-                // Bangun Sidebar Treeview identik sidebar_template.php + layout_helper.php (Anti-Duplikasi Menu DB MPP)
+                // Bangun Sidebar Treeview identik sidebar_template.php + daftar role unit aslinya + menu Evaluasi UAT
                 var isMppRole = this.isMppRoleActive();
                 var roleMenusDb = (roleObj && roleObj.menus) ? roleObj.menus : [];
                 var filteredMenus = roleMenusDb.filter(function (mn) {
@@ -349,26 +324,93 @@
                     sbHtml += '<li class="' + ((activeRoute.page === 'dashboard' || activeRoute.page === 'form') ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> <span>Dashboard MPP</span></a></li>';
                 } else if (hasMpp) {
                     sbHtml += '<li class="header" style="color:#38bdf8; font-weight:bold;">AKSES CEPAT MPP</li>';
-                    sbHtml += '<li><a href="#" class="js-open-role-switch"><i class="fa fa-exchange"></i> <span>Beralih ke Role MPP V2.1</span></a></li>';
+                    sbHtml += '<li><a href="#" class="js-quick-pick-role" data-role="MANAJEMEN PELAYANAN PASIEN V2.1"><i class="fa fa-stethoscope"></i> <span>Masuk Dashboard MPP V2.1</span></a></li>';
                 }
 
+                sbHtml += '<li class="header" style="color:#fbbf24; font-weight:bold;">UMPAN BALIK UAT</li>';
+                sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-star-half-o text-yellow"></i> <span>Evaluasi &amp; Feedback UAT</span>' + (evalCount > 0 ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + evalCount + '</small></span>' : '') + '</a></li>';
+
                 if (hasMultiRole) {
-                    sbHtml += '<li class="header" style="color:#94a3b8;">MULTI-ROLE</li>';
-                    sbHtml += '<li><a href="#" class="js-open-role-switch"><i class="fa fa-users"></i> <span>Beralih Akun / Role (' + (acct.roles || []).length + ')</span></a></li>';
+                    sbHtml += '<li class="header" style="color:#94a3b8;">ROLE &amp; UNIT ASLI (' + (acct.roles || []).length + ')</li>';
+                    (acct.roles || []).forEach(function (rl) {
+                        var isCur = String(rl.nama_role).toUpperCase() === String(roleLabel).toUpperCase();
+                        sbHtml += '<li class="' + (isCur ? 'active' : '') + '"><a href="#" class="js-quick-pick-role" data-role="' + esc(rl.nama_role) + '"><i class="fa ' + (isCur ? 'fa-check-circle text-green' : 'fa-exchange') + '"></i> <span>' + esc(rl.nama_role) + '</span></a></li>';
+                    });
                 }
+
+                sbHtml += '<li class="header" style="color:#94a3b8;">SESI LOGIN</li>';
+                sbHtml += '<li><a href="#" class="js-sim-logout"><i class="fa fa-sign-out text-red"></i> <span>Ganti Petugas (Sign Out)</span></a></li>';
 
                 sbHtml += '</ul></section>';
                 $sidebarMount.html(sbHtml);
             }
+        },
 
-            // Tombol Toggle Layout Developer (#dev-layout-toggle) hanya muncul untuk akun Developer
-            var $devBtn = global.jQuery('#dev-layout-toggle');
-            if (acct.is_developer) {
-                var targetLabel = (mode === 'topnav') ? 'Switch to Sidebar (Non-Dokter)' : 'Switch to Topnav (Dokter)';
-                $devBtn.show().html('<i class="fa fa-columns"></i> ' + targetLabel);
-            } else {
-                $devBtn.hide();
-            }
+        renderDokterDashboardPage: function (extras) {
+            var acct = this.getActiveAccount();
+            var roleObj = this.getActiveRoleObj();
+            var ex = extras || {};
+            var mppAktifCount = Number(ex.mppAktifCount || 0);
+            var unreadBanner = ex.unreadOperanBanner || '';
+            var unitsHtml = (acct && acct.dokter_units ? acct.dokter_units : []).map(function (u) {
+                return '<span class="label label-primary" style="margin-right:5px; margin-bottom:4px; display:inline-block;">' + esc(u.nama_unit + ' \u2014 ' + u.nama_ruangan) + '</span>';
+            }).join('') || '<span class="text-muted">IGD</span>';
+
+            var wards = [
+                { no: 1, nama: 'Ruang Anggrek', kap: 24, terisi: 19 },
+                { no: 2, nama: 'Ruang Melati', kap: 24, terisi: 18 },
+                { no: 3, nama: 'Ruang Garuda', kap: 20, terisi: 14 },
+                { no: 4, nama: 'Ruang Gelatik', kap: 20, terisi: 16 },
+                { no: 5, nama: 'Ruang Kutilang', kap: 22, terisi: 15 },
+                { no: 6, nama: 'Ruang Murai (UPIP)', kap: 12, terisi: 9 },
+                { no: 7, nama: 'Ruang Napza', kap: 16, terisi: 11 },
+                { no: 8, nama: 'Ruang Nuri', kap: 20, terisi: 14 }
+            ];
+            var wardRows = wards.map(function (w) {
+                var sisa = w.kap - w.terisi;
+                return '<tr><td>' + w.no + '.</td><td><strong>' + w.nama + '</strong></td><td>' + w.kap + ' TT</td><td><span class="badge bg-blue">' + w.terisi + '</span></td><td><span class="badge bg-green">' + sisa + ' Kosong</span></td></tr>';
+            }).join('');
+
+            return '<div class="content-wrapper">'
+                + '<section class="content-header">'
+                + '  <h1>Dashboard Dokter <small>' + esc(acct ? acct.display_name : 'Dokter') + ' (' + esc(roleObj ? roleObj.nama_role : 'Dokter IGD [Jiwa]') + ')</small></h1>'
+                + '  <ol class="breadcrumb"><li><a href="#" onclick="return false;"><i class="fa fa-dashboard"></i> Home</a></li><li class="active">Dashboard Dokter</li></ol>'
+                + '</section>'
+                + '<section class="content">'
+                +   unreadBanner
+                + '  <div class="callout callout-info" style="border-left:5px solid #605ca8; background:#f5f3ff !important; color:#1e1b4b !important;">'
+                + '    <div class="row" style="align-items:center; display:flex; flex-wrap:wrap;">'
+                + '      <div class="col-md-8">'
+                + '        <h4 style="margin-top:0; color:#4c1d95;"><i class="fa fa-stethoscope"></i> Selamat Datang di Portal Dokter SIMRS Jasmine</h4>'
+                + '        <p style="margin-bottom:6px;">Sesuai peran asli SIMRS, profesi <strong>Dokter</strong> masuk melalui <strong>Dashboard Dokter (Topnav Ungu)</strong> dengan akses unit <code>master_ruangan_dokter</code> dan menu <strong>MPP V2.1</strong> di bilah atas.</p>'
+                + '        <div>' + unitsHtml + '</div>'
+                + '      </div>'
+                + '      <div class="col-md-4 text-right" style="margin-top:8px;">'
+                + '        <button type="button" class="btn btn-primary btn-lg js-nav-action" data-nav="mpp_dashboard" style="background:#605ca8; border-color:#555299;"><i class="fa fa-stethoscope"></i> Buka Modul MPP V2.1 (' + mppAktifCount + ' Aktif)</button>'
+                + '      </div>'
+                + '    </div>'
+                + '  </div>'
+                + '  <div class="row">'
+                + '    <div class="col-lg-4 col-xs-6"><div class="small-box bg-aqua"><div class="inner"><h3>18</h3><p>Pasien Rawat Jalan</p></div><div class="icon"><i class="fa fa-wheelchair"></i></div></div></div>'
+                + '    <div class="col-lg-4 col-xs-6"><div class="small-box bg-green"><div class="inner"><h3>116</h3><p>Pasien Rawat Inap</p></div><div class="icon"><i class="fa fa-bed"></i></div></div></div>'
+                + '    <div class="col-lg-4 col-xs-12"><div class="small-box bg-yellow"><div class="inner"><h3>11</h3><p>Pasien IGD</p></div><div class="icon"><i class="fa fa-medkit"></i></div></div></div>'
+                + '  </div>'
+                + '  <div class="row">'
+                + '    <div class="col-md-8"><div class="box box-info"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-hospital-o"></i> Informasi Ketersediaan Ruangan Rawat Inap</h3></div>'
+                + '      <div class="box-body no-padding"><div class="table-responsive"><table class="table table-striped table-hover">'
+                + '        <thead><tr><th style="width:35px;">#</th><th>Nama Ruangan</th><th>Kapasitas</th><th>Terisi</th><th>Tersedia</th></tr></thead>'
+                + '        <tbody>' + wardRows + '</tbody>'
+                + '      </table></div></div></div></div>'
+                + '    <div class="col-md-4">'
+                + '      <div class="box box-warning"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-star-half-o"></i> Evaluasi &amp; Feedback UAT</h3></div>'
+                + '        <div class="box-body">'
+                + '          <p style="font-size:13px;">Setelah menguji alur Dokter &amp; MPP v2.1, silakan isi kuesioner penilaian Likert 1–5 dan komentar langsung melalui menu khusus Evaluasi UAT.</p>'
+                + '          <button type="button" class="btn btn-warning btn-block js-nav-action" data-nav="uat_evaluation"><i class="fa fa-pencil-square-o"></i> Buka Form Evaluasi UAT</button>'
+                + '        </div>'
+                + '      </div>'
+                + '    </div>'
+                + '  </div>'
+                + '</section></div>';
         },
 
         renderRoleContextPage: function (subLabel) {

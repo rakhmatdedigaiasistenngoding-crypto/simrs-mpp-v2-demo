@@ -48,8 +48,46 @@
                 </button>
             </form>
             <div style="text-align:center; font-size:11.5px; color:#64748b; margin-top:14px; padding-top:10px; border-top:1px solid #f1f5f9;">
-                Mendukung 8 Profil Akun Terdaftar (Dokter Topnav, Apoteker &amp; Perawat Sidebar, Developer Toggle)<br>
+                Mendukung 8 Profil Akun Petugas MPP Resmi (Dokter Topnav Ungu, Apoteker &amp; Perawat Sidebar Hijau)<br>
                 &copy; 2026 RSJD Provinsi Lampung &bull; TIM IT - Rakhmat Dedi G
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- HALAMAN LOGIN PETUGAS MPP SIMRS JASMINE (DROPDOWN AKUN PERMANEN)      -->
+<!-- ===================================================================== -->
+<div id="loginScreen" class="simrs-login-wrap" style="display:none;">
+    <div class="simrs-login-card">
+        <div class="simrs-login-brand">
+            <img src="assets/jasmine_logo_admin.png" alt="SIMRS Jasmine" style="width:92px; height:auto; margin-bottom:14px; background:#fff; padding:8px; border-radius:14px; box-shadow:0 6px 18px rgba(0,0,0,0.2);">
+            <h3 style="margin:0 0 6px; font-weight:800; letter-spacing:0.4px;">SIMRS JASMINE</h3>
+            <div style="font-size:13px; opacity:0.95; font-weight:600;">RSJD PROVINSI LAMPUNG</div>
+            <div style="margin-top:16px; padding:10px 12px; background:rgba(255,255,255,0.14); border-radius:8px; font-size:12px; line-height:1.5;">
+                <strong>Simulasi Login Petugas MPP v2.1</strong><br>
+                Setiap petugas terpasang <strong>permanen</strong> dengan template layout (<em>Topnav Ungu</em> vs <em>Sidebar Hijau</em>) dan daftar menu sesuai hak akses aslinya.
+            </div>
+            <div style="margin-top:16px; font-size:11px; opacity:0.85;">
+                Penguji Aktif: <strong id="loginTesterBadge">-</strong>
+            </div>
+        </div>
+        <div class="simrs-login-form">
+            <h3 style="margin:0 0 4px; color:#0f172a; font-weight:700;"><i class="fa fa-sign-in text-green"></i> Login Pengguna SIMRS</h3>
+            <p class="text-muted" style="font-size:12.5px; margin-bottom:16px;">Pilih nama petugas MPP dari dropdown di bawah (tanpa password, identitas memakai inisial 0% PII):</p>
+            <form id="formSimrsLogin">
+                <div class="form-group">
+                    <label for="loginAccountSelect">Nama User / Pegawai Petugas MPP <span class="text-danger">*</span></label>
+                    <select id="loginAccountSelect" class="form-control input-lg" required style="font-size:14px; font-weight:600;"></select>
+                </div>
+                <div id="loginAccountPreview" class="login-acct-preview"></div>
+                <button type="submit" id="btnSimLogin" class="btn btn-success btn-block btn-lg" style="font-weight:700; margin-top:14px;">
+                    <i class="fa fa-sign-in"></i> Masuk SIMRS Jasmine
+                </button>
+            </form>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:10px; border-top:1px solid #e2e8f0; font-size:12px;">
+                <a href="#" class="js-back-to-gate text-muted"><i class="fa fa-key"></i> Ganti Kode Uji</a>
+                <span class="text-muted">Simulasi UAT MPP v2.1</span>
             </div>
         </div>
     </div>
@@ -76,11 +114,6 @@
         </footer>
     </div>
 </div>
-
-<!-- Toggle Layout Developer (#dev-layout-toggle) -->
-<button type="button" id="dev-layout-toggle" class="btn btn-warning btn-sm no-print" style="display:none;">
-    <i class="fa fa-columns"></i> Switch Layout
-</button>
 
 <!-- Back To Top Button (Rule #33) -->
 <button type="button" id="btnBackToTop" class="no-print" title="Kembali ke Atas" aria-label="Kembali ke Atas">&#8593;</button>
@@ -206,7 +239,17 @@
                 <h4 class="modal-title"><i class="fa fa-exchange"></i> Tambah Catatan Operan</h4>
             </div>
             <div class="modal-body">
-                <div class="form-group">
+                <div class="row">
+                    <div class="col-md-6 form-group">
+                        <label>Tujuan Unit / Ruangan Limpahan</label>
+                        <select class="form-control" id="operan_ruangan_tujuan"></select>
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label>Ditujukan ke Petugas MPP (Opsional)</label>
+                        <select class="form-control" id="operan_penerima_key"></select>
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom:0;">
                     <label>Catatan / Pesan Handover untuk Petugas MPP Berikutnya:</label>
                     <textarea class="form-control" id="catatan_handover" rows="5" placeholder="Ketik catatan operan kondisi pasien di sini..."></textarea>
                 </div>
@@ -331,6 +374,7 @@
 <script src="assets/uat-feedback-widget.js"></script>
 <script src="assets/simrs_rich_pill_editor.js"></script>
 <script src="assets/feedback-config.js"></script>
+<script src="assets/uat-evaluation-form.js"></script>
 <script src="assets/mpp-accounts-engine.js"></script>
 <script src="assets/mpp-print-engine.js"></script>
 <script src="assets/mpp-uat-app.js"></script>
