@@ -1115,7 +1115,7 @@
                 + '<div id="boxCatatanOperan" class="box box-danger ' + (operanList.length ? '' : 'collapsed-box') + '" style="margin-bottom:15px;">'
                 + '  <div class="box-header with-border" style="background:#fdf2f2; cursor:pointer;" data-widget="collapse">'
                 + '    <h3 class="box-title" style="font-size:14px; color:#b91c1c;"><i class="fa fa-exchange"></i> <strong>Riwayat Catatan Operan / Handover Antar Petugas &amp; Ruangan</strong> <span class="badge bg-red" style="margin-left:6px;">' + operanList.length + '</span></h3>'
-                + '    <div class="box-tools pull-right"><button type="button" class="btn btn-danger btn-xs js-open-catatan-operan" onclick="event.stopPropagation();" style="margin-right:6px;"><i class="fa fa-plus"></i> Tambah Operan</button>'
+                + '    <div class="box-tools pull-right"><button type="button" class="btn btn-danger btn-xs js-open-catatan-operan" style="margin-right:6px;"><i class="fa fa-plus"></i> Tambah Operan</button>'
                 + '    <button type="button" class="btn btn-box-tool js-toggle-box-collapse"><i class="fa ' + (operanList.length ? 'fa-minus' : 'fa-plus') + '"></i></button></div>'
                 + '  </div>'
                 + '  <div class="box-body" style="max-height:240px; overflow-y:auto; padding:10px 15px;' + (operanList.length ? '' : ' display:none;') + '">' + operanHtml + '</div>'
@@ -2398,7 +2398,8 @@
             });
 
             // Catatan Operan
-            $(document).on('click', '.js-open-catatan-operan', function () {
+            $(document).on('click', '.js-open-catatan-operan', function (e) {
+                e.stopPropagation();
                 $('#catatan_handover').val('');
                 $('#modalCatatanOperan').modal('show');
             });

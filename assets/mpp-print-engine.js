@@ -390,7 +390,57 @@
                 + '<div class="doc-footer-meta"><span>SIMRS Jasmine RSJD Provinsi Lampung &bull; Simulasi UAT MPP v2.1 (v1.0) &bull; Varian: ' + esc(varianLbl) + '</span><span>Dicetak: ' + esc(stamp) + '</span></div>'
                 + '</div></body></html>';
 
-            return global.SimrsUatClient.openPrintPreviewWindow(html);
+            var win = null;
+            try {
+                win = global.open('', '_blank');
+            } catch (e) {
+                win = null;
+            }
+            if (win) {
+                win.document.open();
+                win.document.write(html);
+                win.document.close();
+                return true;
+            }
+            return MppPrintEngine._openModalFallback(html, docTitle);
+        },
+
+        _openModalFallback: function (html, docTitle) {
+            var $ = global.jQuery;
+            if (!$) return false;
+            var modal = document.getElementById('modalPrintPreviewFallback');
+            if (!modal) {
+                $('body').append(
+                    '<div class="modal fade" id="modalPrintPreviewFallback" tabindex="-1" role="dialog" aria-hidden="true">'
+                    + '<div class="modal-dialog modal-lg" style="width:96%; max-width:1100px;">'
+                    + '  <div class="modal-content">'
+                    + '    <div class="modal-header" style="background:#0f172a; color:#fff;">'
+                    + '      <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:1;"><span>&times;</span></button>'
+                    + '      <h4 class="modal-title" id="modalPrintPreviewTitle"><i class="fa fa-print"></i> Pratinjau Cetak RM. 11 a/b</h4>'
+                    + '    </div>'
+                    + '    <div class="modal-body" style="padding:0; background:#cbd5e1;">'
+                    + '      <iframe id="iframePrintPreviewFallback" title="Pratinjau Cetak RM. 11 a/b" style="width:100%; height:76vh; border:none; display:block;"></iframe>'
+                    + '    </div>'
+                    + '    <div class="modal-footer" style="background:#f8fafc;">'
+                    + '      <span class="pull-left text-muted" style="font-size:12px; margin-top:6px;"><i class="fa fa-info-circle"></i> Pop-up tab baru diblokir browser; menampilkan pratinjau tersemat (fallback).</span>'
+                    + '      <button type="button" class="btn btn-success" id="btnPrintFromModalFallback"><i class="fa fa-print"></i> Cetak Dokumen</button>'
+                    + '      <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>'
+                    + '    </div>'
+                    + '  </div>'
+                    + '</div></div>'
+                );
+                $(document).on('click', '#btnPrintFromModalFallback', function () {
+                    var ifr = document.getElementById('iframePrintPreviewFallback');
+                    if (ifr && ifr.contentWindow) ifr.contentWindow.print();
+                });
+            }
+            $('#modalPrintPreviewTitle').html('<i class="fa fa-print"></i> ' + esc(docTitle || 'Pratinjau Cetak RM. 11 a/b'));
+            var iframe = document.getElementById('iframePrintPreviewFallback');
+            if (iframe) {
+                iframe.srcdoc = html;
+            }
+            $('#modalPrintPreviewFallback').modal('show');
+            return true;
         }
     };
 
