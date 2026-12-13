@@ -1,0 +1,6 @@
+﻿*.tmp
+*.bak
+.env
+*.secret.json
+.DS_Store
+Thumbs.db

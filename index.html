@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Simulasi UAT Modul MPP v2.1 | SIMRS Jasmine RSJD Provinsi Lampung</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/admin-lte/2.4.18/css/AdminLTE.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/css/dataTables.bootstrap.min.css">
+    <link rel="stylesheet" href="assets/mpp-styles.css">
+</head>
+<body class="hold-transition skin-purple layout-topnav-mode">
+
+<!-- ===================================================================== -->
+<!-- LAYAR GERBANG KODE UJI (UNLOCK AES-256-GCM)                           -->
+<!-- ===================================================================== -->
+<div id="gateScreen" class="demo-gate-wrap">
+    <div class="demo-gate-card">
+        <div class="demo-gate-header">
+            <h3><i class="fa fa-stethoscope" style="color:#a78bfa;"></i> Simulasi UAT Modul MPP v2.1</h3>
+            <small style="color:#cbd5e1;">Manajemen Pelayanan Pasien &bull; SIMRS Jasmine RSJD Provinsi Lampung</small>
+        </div>
+        <div class="demo-gate-body">
+            <div class="demo-security-note">
+                <i class="fa fa-shield"></i>
+                <strong>Privasi &amp; Keamanan Aktif (0% PII):</strong> Dataset simulasi terenkripsi <code>PBKDF2-SHA256 + AES-256-GCM</code> memakai data pasien fiktif (<code>Pasien Uji-XXXXX</code>, tanpa <code>tgl_lahir</code> &amp; <code>NIK</code>). Masukkan <strong>Nama Anda</strong> dan <strong>Kode Uji</strong> dari Tim IT &mdash; <u>jangan</u> masukkan akun/password SIMRS asli.
+            </div>
+            <form id="formGateUnlock">
+                <div class="form-group">
+                    <label>Nama Anda (Penguji)</label>
+                    <input type="text" id="gateTesterName" class="form-control" placeholder="Misal: Tim MPP / Perawat / Dokter" required autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label>Kode Uji MPP</label>
+                    <div class="input-group">
+                        <input type="password" id="gateKodeInput" class="form-control" placeholder="Masukkan Kode Uji (mis. MPP261201-XXXX)" required autocomplete="off" style="text-transform:uppercase;">
+                        <span class="input-group-btn">
+                            <button type="button" id="btnGateToggleKode" class="btn btn-default" title="Tampilkan/Sembunyikan Kode Uji"><i class="fa fa-eye"></i></button>
+                        </span>
+                    </div>
+                </div>
+                <div id="gateError" class="alert alert-danger" style="display:none; padding:9px 12px; font-size:12.5px;"></div>
+                <button type="submit" id="btnGateUnlock" class="btn btn-primary btn-block" style="font-weight:700; padding:10px; font-size:14px;">
+                    <i class="fa fa-unlock-alt"></i> Buka Simulasi UAT MPP v2.1
+                </button>
+            </form>
+            <div style="text-align:center; font-size:11.5px; color:#64748b; margin-top:14px; padding-top:10px; border-top:1px solid #f1f5f9;">
+                Mendukung 8 Profil Akun Terdaftar (Dokter Topnav, Apoteker &amp; Perawat Sidebar, Developer Toggle)<br>
+                &copy; 2026 RSJD Provinsi Lampung &bull; TIM IT - Rakhmat Dedi G
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- CANGKANG UTAMA SIMULASI UAT MPP v2.1                                  -->
+<!-- ===================================================================== -->
+<div id="appShellWrap" style="display:none;">
+    <div id="uatSimBar" class="uat-sim-bar no-print"></div>
+
+    <div class="wrapper">
+        <header id="simrsHeaderMount" class="main-header"></header>
+        <aside id="simrsSidebarMount" class="main-sidebar"></aside>
+        <main id="simrsMainContent"></main>
+        <footer class="main-footer uat-official-footer">
+            <div>
+                <strong>TIM IT - Rakhmat Dedi G - RSJD Provinsi Lampung</strong> &bull;
+                Simulasi UAT Interaktif Modul Manajemen Pelayanan Pasien (MPP v2.1)
+            </div>
+            <div>
+                &copy; 2026 RSJD Provinsi Lampung &bull; Mode Isolasi <code>0% PII</code> (Data Fiktif + Enkripsi Kode Uji)
+            </div>
+        </footer>
+    </div>
+</div>
+
+<!-- Toggle Layout Developer (#dev-layout-toggle) -->
+<button type="button" id="dev-layout-toggle" class="btn btn-warning btn-sm no-print" style="display:none;">
+    <i class="fa fa-columns"></i> Switch Layout
+</button>
+
+<!-- Back To Top Button (Rule #33) -->
+<button type="button" id="btnBackToTop" class="no-print" title="Kembali ke Atas" aria-label="Kembali ke Atas">&#8593;</button>
+
+<!-- ===================================================================== -->
+<!-- MODAL FORM A (EVALUASI AWAL HAL 1 & HAL 2)                            -->
+<!-- ===================================================================== -->
+<div class="modal fade" id="modalFormAInput" tabindex="-1" role="dialog" aria-labelledby="modalFormAInputLabel">
+    <div class="modal-dialog modal-lg" role="document" style="width:98%; max-width:1420px;">
+        <div class="modal-content">
+            <div class="modal-header bg-primary" style="position:sticky; top:0; z-index:1050;">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color:white; opacity:1;"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="modalFormAInputLabel"><i class="fa fa-file-text-o"></i> <span id="judul_modal_form_a">Evaluasi Awal MPP &mdash; Form A</span></h4>
+            </div>
+            <div class="modal-body" id="modalFormABody" style="background:#f9fafc; padding:18px; max-height:76vh; overflow-y:auto;"></div>
+            <div class="modal-footer" style="background:#f9fafc; border-top:1px solid #ddd;">
+                <div class="pull-left">
+                    <button type="button" class="btn btn-warning" id="btnNavigasiFormA">Ke Halaman 2 <i class="fa fa-arrow-right"></i></button>
+                </div>
+                <div class="pull-right">
+                    <button type="button" class="btn btn-danger" data-dismiss="modal"><i class="fa fa-times"></i> Batal</button>
+                    <button type="button" class="btn btn-primary" id="btnSimpanFormA" style="margin-left:5px;"><i class="fa fa-save"></i> Simpan</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- MODAL FORM B (CATATAN IMPLEMENTASI + PILL EDITOR + AI + TERMINASI)    -->
+<!-- ===================================================================== -->
+<div class="modal fade" id="modalFormBInput" tabindex="-1" role="dialog" aria-labelledby="modalFormBInputLabel">
+    <div class="modal-dialog modal-lg" role="document" style="width:95%; max-width:1000px;">
+        <div class="modal-content">
+            <div class="modal-header bg-success" style="background-color:#00a65a; color:white;">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color:white; opacity:1;"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="modalFormBInputLabel"><i class="fa fa-pencil-square-o"></i> <span id="judul_modal_form_b">Buat Catatan Implementasi &mdash; Form B</span></h4>
+            </div>
+            <div class="modal-body" style="background:#f9fafc; padding:20px; max-height:76vh; overflow-y:auto;">
+                <form id="form_b_terpadu">
+                    <input type="hidden" id="mode_form_b" value="CREATE_NEW">
+                    <input type="hidden" id="id_form_b" value="">
+                    <input type="hidden" id="waktu_tindakan_b_hidden" value="">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>Waktu Tindakan (Tanggal &amp; Jam) <span class="text-danger">*</span></label>
+                                <div class="row">
+                                    <div class="col-xs-7"><input type="text" class="form-control" id="tanggal_tindakan_b" readonly style="background:#eee;"></div>
+                                    <div class="col-xs-5"><input type="text" class="form-control" id="jam_tindakan_b" readonly style="background:#eee;"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>Petugas (MPP) <span class="text-danger">*</span></label>
+                                <input type="text" class="form-control" id="fb_nama_petugas" readonly style="background:#eee;">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="box box-success" style="border-top-color:#00a65a; margin-top:8px;">
+                        <div class="box-body">
+                            <div class="alert alert-info" style="padding:10px; margin-bottom:10px;">
+                                <i class="fa fa-info-circle"></i> <strong>Aturan Input:</strong> Anda bisa memilih &gt;1 Masalah jika Perencanaan dan Implementasinya sama. Masalah dengan status Terminasi sebelumnya tidak bisa dipilih.
+                            </div>
+                            <div id="form_b_source_info" style="margin-bottom:14px;"></div>
+
+                            <div class="form-group">
+                                <div class="clearfix" style="margin-bottom:5px;">
+                                    <label style="margin-bottom:0;">Bagian 1. Masalah (Dari Form A Hal 2) <span class="text-danger">*</span></label>
+                                    <button type="button" class="btn btn-xs btn-danger pull-right js-buka-pilihan-form-b" data-bagian="masalah">
+                                        <i class="fa fa-list"></i> Pilih dari Form A Hal 2 (<span id="badge_count_masalah_b">0</span>)
+                                    </button>
+                                </div>
+                                <div id="masalah_container"></div>
+                                <small class="text-muted" style="display:block; margin-top:4px;"><i class="fa fa-info-circle"></i> Klik kotak atau tombol di atas untuk menyisipkan masalah aktif. Klik tautan biru untuk membuka Preview Form A.</small>
+                            </div>
+
+                            <div class="form-group" style="margin-top:18px;">
+                                <div class="clearfix" style="margin-bottom:5px;">
+                                    <label style="margin-bottom:0;">Bagian 2. Perencanaan (Dari Form A Hal 2) <span class="text-danger">*</span></label>
+                                    <button type="button" class="btn btn-xs btn-info pull-right js-buka-pilihan-form-b" data-bagian="perencanaan">
+                                        <i class="fa fa-list"></i> Pilih dari Form A Hal 2 (<span id="badge_count_perencanaan_b">0</span>)
+                                    </button>
+                                </div>
+                                <div id="perencanaan_container"></div>
+                            </div>
+
+                            <div class="form-group" style="margin-top:18px;">
+                                <label>Bagian 3. Implementasi (AI Suggestion + Master MPP) <span class="text-danger">*</span></label>
+                                <div id="implementasi_container"></div>
+                                <small class="text-muted" style="display:block; margin-top:4px;"><i class="fa fa-lightbulb-o text-yellow"></i> Saran AI muncul otomatis di paling atas jika kombinasi Masalah &amp; Perencanaan cocok dengan pola historis. Pilih grup <strong>TERMINASI/TRANSISI PELAYANAN</strong> untuk memicu terminasi masalah.</small>
+                            </div>
+
+                            <div id="terminasi_hidden_wrapper"></div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer" style="background:#f9fafc; border-top:1px solid #ddd;">
+                <button type="button" class="btn btn-warning pull-left" data-dismiss="modal"><i class="fa fa-times"></i> Batal</button>
+                <button type="button" class="btn btn-success" id="btnSimpanFormB"><i class="fa fa-save"></i> Simpan Form B</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- SIDE PANEL PREVIEW FORM A -->
+<div id="sidePanelFormA" class="side-panel-mpp">
+    <div class="side-panel-mpp-header">
+        <span><i class="fa fa-file-text-o"></i> Preview Form A (Checklist)</span>
+        <i class="fa fa-times close-btn js-close-side-panel-forma"></i>
+    </div>
+    <div id="sidePanelFormABody" class="side-panel-mpp-body"></div>
+</div>
+
+<!-- MODAL CATATAN OPERAN -->
+<div class="modal fade" id="modalCatatanOperan" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#dd4b39; color:white;">
+                <button type="button" class="close" data-dismiss="modal" style="color:white; opacity:1;">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-exchange"></i> Tambah Catatan Operan</h4>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Catatan / Pesan Handover untuk Petugas MPP Berikutnya:</label>
+                    <textarea class="form-control" id="catatan_handover" rows="5" placeholder="Ketik catatan operan kondisi pasien di sini..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-danger" id="btnSimpanOperan"><i class="fa fa-save"></i> Simpan Catatan</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PILIH AKUN SIMULASI -->
+<div class="modal fade" id="modalAcctPicker" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#0f172a; color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:0.9;">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-users"></i> Pilih Akun &amp; Profesi Simulasi MPP V2.1</h4>
+            </div>
+            <div class="modal-body" id="modalAcctPickerBody" style="max-height:75vh; overflow-y:auto; background:#f8fafc;"></div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL BERALIH ROLE (MULTI-ROLE) -->
+<div class="modal fade" id="modalRoleSwitch" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#1e3a8a; color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:0.9;">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-exchange"></i> Beralih Role / Hak Akses Akun</h4>
+            </div>
+            <div class="modal-body" id="modalRoleSwitchBody"></div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PENGATURAN AKUN, ROLE, MODE & MENU SIMULASI -->
+<div class="modal fade" id="modalAcctSettings" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document" style="width:95%; max-width:1050px;">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#0f766e; color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:0.9;">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-cogs"></i> Pengaturan Akun, Role, Mode Layout &amp; Menu Profesi (Mandiri)</h4>
+            </div>
+            <div class="modal-body" id="modalAcctSettingsBody" style="max-height:78vh; overflow-y:auto;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CHECKLIST SKENARIO UAT -->
+<div class="modal fade" id="modalUatChecklist" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document" style="width:95%; max-width:1050px;">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#166534; color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:0.9;">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-check-square-o"></i> Checklist Skenario Pengujian UAT MPP v2.1 (22 Skenario)</h4>
+            </div>
+            <div class="modal-body" id="modalUatChecklistBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL FEEDBACK CATATAN UJI -->
+<div class="modal fade" id="modalFeedbackUat" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header" style="background:#0f172a; color:#fff;">
+                <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:0.9;">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-commenting-o"></i> Beri Catatan Uji (Tim IT SIMRS)</h4>
+            </div>
+            <form id="formFeedbackUat">
+                <div class="modal-body">
+                    <div class="row">
+                        <div class="col-xs-6 form-group"><label>Nama Penguji</label><input type="text" id="fbTesterName" class="form-control input-sm" readonly></div>
+                        <div class="col-xs-6 form-group"><label>Kode Uji</label><input type="text" id="fbKodeUji" class="form-control input-sm" readonly></div>
+                    </div>
+                    <div class="form-group"><label>Konteks Halaman Aktif</label><input type="text" id="fbKonteks" class="form-control input-sm" readonly></div>
+                    <div class="form-group">
+                        <label>Kategori Catatan</label>
+                        <select id="fbKategori" class="form-control input-sm">
+                            <option value="Saran / Masukan Alur MPP">Saran / Masukan Alur MPP</option>
+                            <option value="Bug / Ketidaksesuaian UI">Bug / Ketidaksesuaian UI</option>
+                            <option value="Kebutuhan Profesi / Role / Menu">Kebutuhan Profesi / Role / Menu</option>
+                            <option value="Format Cetak RM. 11 a/b">Format Cetak RM. 11 a/b</option>
+                            <option value="Sudah Sesuai (Approve)">Sudah Sesuai (Approve)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Catatan Detail</label>
+                        <textarea id="fbCatatan" class="form-control" rows="4" required placeholder="Tuliskan temuan, masukan, atau konfirmasi hasil pengujian..."></textarea>
+                    </div>
+                    <div id="fbResultBox" class="alert" style="display:none; font-size:12.5px;"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Tutup</button>
+                    <button type="submit" id="btnSubmitFeedback" class="btn btn-primary btn-sm"><i class="fa fa-paper-plane"></i> Kirim Catatan (1 Klik)</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- SCRIPTS -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.4/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/3.4.1/js/bootstrap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/js/jquery.dataTables.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/js/dataTables.bootstrap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+
+<script src="assets/uat-crypto-client.js"></script>
+<script src="assets/uat-feedback-widget.js"></script>
+<script src="assets/simrs_rich_pill_editor.js"></script>
+<script src="assets/feedback-config.js"></script>
+<script src="assets/mpp-accounts-engine.js"></script>
+<script src="assets/mpp-print-engine.js"></script>
+<script src="assets/mpp-uat-app.js"></script>
+</body>
+</html>
