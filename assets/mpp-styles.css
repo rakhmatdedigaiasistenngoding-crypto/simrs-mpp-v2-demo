@@ -58,7 +58,7 @@ body {
     border-bottom: 3px solid #f59e0b;
     font-size: 12px;
     position: relative;
-    z-index: 1045;
+    z-index: 1030;
 }
 .uat-sim-left, .uat-sim-right {
     display: flex;
@@ -144,8 +144,67 @@ body.layout-sidebar-mode.sidebar-collapse .main-footer {
 }
 
 .content-wrapper { background-color: #ecf0f5; min-height: calc(100vh - 105px); }
-.main-header .navbar-brand { color: #ffffff !important; font-size: 17px; padding: 14px 15px; }
+.main-header .navbar-brand { color: #ffffff !important; font-size: 16px; padding: 14px 12px; white-space: nowrap; }
 .user-panel > .image > img { width: 45px; height: 45px; object-fit: cover; }
+
+/* Ensure Bootstrap modals & backdrop always stack above UAT ribbon & AdminLTE chrome */
+.modal-backdrop { z-index: 1040 !important; }
+.modal { z-index: 1050 !important; }
+
+/* High-contrast sidebar user panel & dropdown user header across skins */
+.main-sidebar .user-panel > .info,
+.main-sidebar .user-panel > .info > p,
+.main-sidebar .user-panel > .info > a { color: #ffffff !important; }
+.navbar-nav > .user-menu > .dropdown-menu > li.user-header > p,
+.navbar-nav > .user-menu > .dropdown-menu > li.user-header > p > small { color: #ffffff !important; }
+
+/* Prevent Topnav Ungu navbar item collision around 1200px-1440px */
+@media (min-width: 768px) {
+    body.layout-topnav-mode .main-header .navbar > .container-fluid {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: nowrap;
+        gap: 6px;
+    }
+    body.layout-topnav-mode .main-header .navbar .navbar-header {
+        float: none !important;
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    body.layout-topnav-mode #simrs-topnav-collapse {
+        float: none !important;
+        flex: 1 1 auto;
+        min-width: 0;
+        display: flex !important;
+        align-items: center;
+    }
+    body.layout-topnav-mode #simrs-topnav-collapse > .navbar-nav {
+        display: flex;
+        flex-wrap: nowrap;
+        float: none !important;
+    }
+    body.layout-topnav-mode #simrs-topnav-collapse > .navbar-nav > li > a {
+        padding: 15px 9px;
+        font-size: 13px;
+        white-space: nowrap;
+    }
+    body.layout-topnav-mode .main-header .navbar .navbar-custom-menu {
+        float: none !important;
+        flex: 0 0 auto;
+        white-space: nowrap;
+    }
+    body.layout-topnav-mode .main-header .navbar .navbar-custom-menu > .navbar-nav > li > a {
+        padding: 15px 10px;
+        font-size: 12.5px;
+        white-space: nowrap;
+    }
+}
+@media (max-width: 1460px) and (min-width: 768px) {
+    body.layout-topnav-mode .main-header .navbar .navbar-custom-menu > .navbar-nav > li > a.js-open-role-switch {
+        display: none;
+    }
+}
 
 /* MPP Specific Dashboard & Form Styles */
 .nav-tabs-custom > .nav-tabs > li.active { border-top-color: #f39c12 !important; }

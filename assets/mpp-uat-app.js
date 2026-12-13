@@ -167,7 +167,7 @@
                     self._saveState();
                     if (evt.reason === 'switch_role' && !global.MppAccountsEngine.isMppRoleActive()) {
                         self.route = { page: 'role_context', no_reg: '', tab: 'form_a', sub_label: '' };
-                    } else if (evt.reason === 'switch_account' && self.route.page === 'role_context') {
+                    } else if ((evt.reason === 'switch_account' || (evt.reason === 'switch_role' && global.MppAccountsEngine.isMppRoleActive())) && self.route.page === 'role_context') {
                         self.route = { page: 'dashboard', no_reg: '', tab: 'form_a', sub_label: '' };
                     }
                     self.renderAll();
@@ -1793,7 +1793,8 @@
 
             $('#modalFormBInput').off('shown.bs.modal').on('shown.bs.modal', function () {
                 if (!self.editorMasalahB) {
-                    self.editorMasalahB = new global.SimrsRichPillEditor('masalah_container', {
+                    var PillEditorCtor = (typeof SimrsRichPillEditor !== 'undefined' ? SimrsRichPillEditor : global.SimrsRichPillEditor);
+                    self.editorMasalahB = new PillEditorCtor('masalah_container', {
                         inputName: 'masalah',
                         placeholder: 'Ketik masalah di sini...',
                         dataSource: masalahData,
@@ -1808,7 +1809,8 @@
                 }
 
                 if (!self.editorPerencanaanB) {
-                    self.editorPerencanaanB = new global.SimrsRichPillEditor('perencanaan_container', {
+                    var PillEditorCtor2 = (typeof SimrsRichPillEditor !== 'undefined' ? SimrsRichPillEditor : global.SimrsRichPillEditor);
+                    self.editorPerencanaanB = new PillEditorCtor2('perencanaan_container', {
                         inputName: 'perencanaan',
                         placeholder: 'Ketik rencana tindak lanjut di sini...',
                         dataSource: rencanaData,
@@ -1827,7 +1829,8 @@
                         (g.items || []).forEach(function (it) { implGrouped.push(it); });
                     });
                     self._baseImplDataWithHeaders = implGrouped;
-                    self.editorImplementasiB = new global.SimrsRichPillEditor('implementasi_container', {
+                    var PillEditorCtor3 = (typeof SimrsRichPillEditor !== 'undefined' ? SimrsRichPillEditor : global.SimrsRichPillEditor);
+                    self.editorImplementasiB = new PillEditorCtor3('implementasi_container', {
                         inputName: 'implementasi',
                         placeholder: 'Ketik implementasi di sini...',
                         dataSource: implGrouped,
