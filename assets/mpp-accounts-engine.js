@@ -211,7 +211,6 @@
                 }
 
                 topMenusHtml += '<li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span>Catatan User</span> <span class="label label-info">Helpdesk</span></a></li>';
-                topMenusHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="bottom" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o"></i> <span>Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>';
 
                 var hakStr = acct.is_dokter ? 'DOKTER' : esc(roleLabel.toUpperCase());
 
@@ -326,9 +325,6 @@
                     sbHtml += '<li class="header" style="color:#f39c12; font-weight:bold;">MPP</li>';
                     sbHtml += '<li class="' + ((activeRoute.page === 'dashboard' || activeRoute.page === 'form') ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> <span>Dashboard MPP</span></a></li>';
                 }
-
-                sbHtml += '<li class="header" style="color:#fbbf24; font-weight:bold;">UMPAN BALIK UAT</li>';
-                sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="right" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o text-yellow"></i> <span>Checklist &amp; Evaluasi UAT</span>' + ((checklistBadge || evalCount > 0) ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + esc(checklistBadge || String(evalCount)) + '</small></span>' : '') + '</a></li>';
 
                 sbHtml += '</ul></section>';
                 $sidebarMount.html(sbHtml);

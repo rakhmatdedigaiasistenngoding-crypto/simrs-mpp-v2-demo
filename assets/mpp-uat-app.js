@@ -872,6 +872,14 @@
 
             var modeText = mode === 'topnav' ? 'Topnav Ungu' : 'Sidebar Hijau';
             var dateBadge = offset === 0 ? 'Tgl Sim: Hari Ini (' + fmtDmy(this.getSimTodayYmd()) + ')' : 'Tgl Sim: +' + offset + ' Hari (' + fmtDmy(this.getSimTodayYmd()) + ')';
+            var totalScen = (this.seedPayload && this.seedPayload.uat_scenarios) ? this.seedPayload.uat_scenarios.length : 0;
+            var passedScen = 0;
+            Object.keys(this.state.uat_checklist || {}).forEach(function (k) {
+                if (this.state.uat_checklist[k] && this.state.uat_checklist[k].status === 'lulus') passedScen++;
+            }, this);
+            var isEvalActive = (this.route && this.route.page === 'uat_evaluation');
+            var evalBtnHtml = '<button type="button" class="btn btn-xs ' + (isEvalActive ? 'btn-success' : 'btn-warning') + ' js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="bottom" title="Khusus Pengujian UAT: Hanya tampil saat masa uji coba dan tidak muncul di SIMRS asli.">'
+                + '<i class="fa fa-check-square-o"></i> <span>Evaluasi UAT</span> <span class="badge" style="background:rgba(0,0,0,0.22); margin-left:3px;">' + esc(passedScen + '/' + totalScen) + '</span></button>';
 
             if (!isAdmin) {
                 $bar.addClass('uat-sim-bar-compact').html(
@@ -880,6 +888,7 @@
                     + '<span style="color:#cbd5e1; font-size:11px;"><i class="fa fa-shield text-green"></i> Data pasien fiktif khusus uji coba</span>'
                     + '</div>'
                     + '<div class="uat-sim-right">'
+                    + evalBtnHtml
                     + '<button type="button" class="btn btn-xs ' + (offset > 0 ? 'btn-warning' : 'btn-default') + ' js-toggle-sim-day" title="Geser tanggal simulasi +1 hari untuk uji Append Form A Hal 2 Beda Hari">'
                     + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
                     + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Data Uji</button>'
@@ -895,6 +904,7 @@
                     + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
                     + '</div>'
                     + '<div class="uat-sim-right">'
+                    + evalBtnHtml
                     + '<button type="button" class="btn btn-xs btn-info js-open-acct-settings"><i class="fa fa-cogs"></i> Pengaturan Akun &amp; Menu</button>'
                     + '<a href="http://localhost/simrs-uat-admin/" target="_blank" class="btn btn-xs btn-default" title="Buka Portal Admin Vault & Tracking UAT Universal"><i class="fa fa-shield text-blue"></i> Admin Vault UAT</a>'
                     + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Data Uji</button>'
@@ -2731,13 +2741,17 @@
             var rows = list.map(function (sc) {
                 var st = (map[sc.id] && map[sc.id].status) || 'belum';
                 var note = (map[sc.id] && map[sc.id].note) || '';
+                var detailText = sc.langkah || sc.target || '';
                 return '<tr>'
                     + '<td><strong>' + esc(sc.id) + '</strong><br><small class="text-muted">' + esc(sc.kat) + '</small></td>'
-                    + '<td><strong>' + esc(sc.judul) + '</strong><br><small class="text-muted">' + esc(sc.target) + '</small></td>'
+                    + '<td><strong>' + esc(sc.judul) + '</strong><br><small class="text-muted">' + esc(detailText) + '</small>'
+                    + (sc.indikator_berhasil ? '<div style="margin-top:3px; font-size:11px; color:#166534;"><b>Berhasil:</b> ' + esc(sc.indikator_berhasil) + '</div>' : '')
+                    + (sc.indikator_gagal ? '<div style="font-size:11px; color:#991b1b;"><b>Gagal:</b> ' + esc(sc.indikator_gagal) + '</div>' : '')
+                    + '</td>'
                     + '<td><select class="form-control input-sm js-uat-scen-status" data-id="' + esc(sc.id) + '">'
-                    + '  <option value="belum" ' + (st === 'belum' ? 'selected' : '') + '>Belum Diuji</option>'
-                    + '  <option value="lulus" ' + (st === 'lulus' ? 'selected' : '') + '>Lulus (PASS)</option>'
-                    + '  <option value="kendala" ' + (st === 'kendala' ? 'selected' : '') + '>Ada Kendala (FAIL)</option>'
+                    + '  <option value="belum" ' + (st === 'belum' ? 'selected' : '') + '>Belum Dicoba</option>'
+                    + '  <option value="lulus" ' + (st === 'lulus' ? 'selected' : '') + '>Berhasil</option>'
+                    + '  <option value="kendala" ' + (st === 'kendala' ? 'selected' : '') + '>Ada Kendala</option>'
                     + '</select></td>'
                     + '<td><input type="text" class="form-control input-sm js-uat-scen-note" data-id="' + esc(sc.id) + '" value="' + esc(note) + '" placeholder="Catatan penguji..."></td>'
                     + '</tr>';
@@ -2876,7 +2890,7 @@
                     global.Swal.fire({
                         icon: 'info',
                         title: 'Catatan User (Khusus Sistem Berjalan)',
-                        html: 'Menu <b>Catatan User</b> hanya dipakai untuk pelaporan helpdesk pada <b>SIMRS Produksi yang sudah berjalan</b> (<code>sb_catatan_user</code>).<br><br>Untuk masukan &amp; penilaian UAT selama masa uji coba, silakan gunakan menu <b>Checklist &amp; Evaluasi UAT</b>.'
+                        html: 'Menu <b>Catatan User</b> hanya dipakai untuk pelaporan helpdesk pada <b>SIMRS Produksi yang sudah berjalan</b> (<code>sb_catatan_user</code>).<br><br>Untuk masukan &amp; penilaian selama masa uji coba, silakan klik tombol <b>Evaluasi UAT</b> di pita hitam paling atas.'
                     });
                 }
             });

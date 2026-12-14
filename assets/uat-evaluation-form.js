@@ -1,10 +1,10 @@
 /**
- * SimrsUatEvaluationForm — Formulir Terpadu Checklist UAT + Kuesioner Evaluasi & Feedback (ISO/IEC 25010 + EUCS + SUS)
+ * SimrsUatEvaluationForm — Formulir Terpadu Evaluasi UAT (Daftar Uji Fungsi Non-Teknis + Penilaian Skala 1-5 + Kelayakan)
  * Urutan Baku:
  *   1. Panel Cetak & Unduh Form (Kondisi Kosong vs Terisi -> PDF / Word .doc / Print Langsung)
- *   2. Bagian 1: Checklist Skenario Pengujian UAT
- *   3. Bagian 2: Kuesioner Penilaian Skala Likert 1-5 + Skor Live
- *   4. Bagian 3: Keputusan Sign-Off, Kolom Input Kalimat Komentar, & Riwayat Tersimpan
+ *   2. Bagian 1: Daftar Fungsi yang Dicoba (Arahan Pengerjaan Bahasa Awam + Indikator Berhasil + Indikator Gagal)
+ *   3. Bagian 2: Penilaian Kemudahan & Kelayakan (Skala 1-5 + Skor Live)
+ *   4. Bagian 3: Keputusan Kelayakan, Kolom Komentar, & Riwayat Tersimpan
  *
  * Komponen reusable di bawah ai_simrs/tools/templates/uat_demo_base/assets/
  */
@@ -20,17 +20,21 @@
         });
     }
 
+    function formatStepsHtml(txt) {
+        return esc(txt || '').replace(/\r?\n/g, '<br>');
+    }
+
     var INDICATORS = [
-        { code: 'Q1', dim: 'A. Kesesuaian Fungsional (ISO 25010)', text: 'Fitur modul berjalan sesuai dengan alur kerja klinis dan SOP pelayanan di RSJD.' },
-        { code: 'Q2', dim: 'A. Kesesuaian Fungsional (ISO 25010)', text: 'Validasi pengisian data, perubahan status pasien, dan aturan sistem bekerja akurat.' },
-        { code: 'Q3', dim: 'B. Kegunaan & Navigasi (SUS)', text: 'Tata letak menu (Topnav Ungu / Sidebar Hijau) serta perpindahan halaman mudah dipahami.' },
-        { code: 'Q4', dim: 'B. Kegunaan & Navigasi (SUS)', text: 'Label tombol, form input, dan pesan notifikasi jelas serta memudahkan pekerjaan harian.' },
-        { code: 'Q5', dim: 'C. Kualitas Informasi & Cetak (EUCS)', text: 'Informasi pasien, riwayat dokumen, dan operan petugas tersaji lengkap dan tepat.' },
-        { code: 'Q6', dim: 'C. Kualitas Informasi & Cetak (EUCS)', text: 'Format pratinjau cetak dokumen resmi rapi dan sesuai kebutuhan berkas RS.' },
-        { code: 'Q7', dim: 'D. Kecepatan & Ketepatan Waktu (EUCS)', text: 'Pencarian data, penyimpanan form, dan perpindahan tampilan berlangsung cepat tanpa lambat.' },
-        { code: 'Q8', dim: 'E. Keandalan & Stabilitas (ISO 25010)', text: 'Selama simulasi sistem berjalan stabil tanpa error, tampilan rusak, atau data hilang.' },
-        { code: 'Q9', dim: 'F. Kepuasan & Kesiapan Adopsi (EUCS)', text: 'Secara keseluruhan saya puas dengan kemudahan penggunaan dan fungsionalitas versi ini.' },
-        { code: 'Q10', dim: 'F. Kepuasan & Kesiapan Adopsi (EUCS)', text: 'Saya siap dan yakin menggunakan modul ini secara langsung di lingkungan kerja nyata RSJD.' }
+        { code: 'Q1', dim: 'A. Kesesuaian dengan Pekerjaan', text: 'Urutan kerja fitur ini sudah sesuai dengan tugas dan kebiasaan pelayanan sehari-hari di RSJD.' },
+        { code: 'Q2', dim: 'A. Kesesuaian dengan Pekerjaan', text: 'Pengisian data, peringatan bila ada kolom lupa diisi, dan perubahan status berjalan tepat.' },
+        { code: 'Q3', dim: 'B. Kemudahan Pemakaian', text: 'Letak menu, tulisan di layar, dan perpindahan antarhalaman mudah dipahami tanpa membuat bingung.' },
+        { code: 'Q4', dim: 'B. Kemudahan Pemakaian', text: 'Nama tombol, kotak isian, dan pesan petunjuk di layar jelas dan gampang diikuti.' },
+        { code: 'Q5', dim: 'C. Kelengkapan Data & Hasil Cetak', text: 'Data pasien, riwayat catatan, dan informasi penting lain tampil lengkap sesuai kebutuhan kerja.' },
+        { code: 'Q6', dim: 'C. Kelengkapan Data & Hasil Cetak', text: 'Hasil pratinjau cetak dokumen atau berkas unduhan tampak rapi, terbaca jelas, dan siap dipakai.' },
+        { code: 'Q7', dim: 'D. Kecepatan Sistem', text: 'Saat mencari pasien, membuka halaman, atau menekan tombol Simpan, prosesnya terasa cepat tanpa menunggu lama.' },
+        { code: 'Q8', dim: 'E. Kelancaran & Kestabilan', text: 'Selama dicoba dari awal sampai akhir, aplikasi berjalan lancar tanpa macet, layar putih, atau data hilang.' },
+        { code: 'Q9', dim: 'F. Kepuasan & Kesiapan Pakai', text: 'Secara keseluruhan saya puas dengan kemudahan dan manfaat fitur versi terbaru ini.' },
+        { code: 'Q10', dim: 'F. Kepuasan & Kesiapan Pakai', text: 'Saya siap dan merasa nyaman menggunakan modul ini langsung dalam pekerjaan sehari-hari di RSJD.' }
     ];
 
     var LIKERT_LABELS = [
@@ -151,16 +155,26 @@
             var stampStr = pad2(now.getDate()) + '/' + pad2(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' WIB';
 
             var chkRowsHtml = scenarios.map(function (sc, idx) {
-                var rec = chkMap[sc.id] || { status: 'belum', note: '' };
-                var st = isBlank ? 'belum' : rec.status;
+                var rawRec = chkMap[sc.id];
+                var rec = (rawRec && typeof rawRec === 'object') ? rawRec : { status: String(rawRec || 'belum'), note: '' };
+                var st = isBlank ? 'belum' : (rec.status || 'belum');
                 var passBox = (!isBlank && st === 'lulus') ? '&#9745;' : '&#9744;';
                 var failBox = (!isBlank && st === 'kendala') ? '&#9745;' : '&#9744;';
                 var noteCell = isBlank ? '<span style="color:#94a3b8;">........................................................</span>' : esc(rec.note || '-');
+                var langkahHtml = sc.langkah
+                    ? '<div style="margin-top:3px; color:#1e293b;"><strong>Cara Mencoba:</strong><br>' + formatStepsHtml(sc.langkah) + '</div>'
+                    : (sc.target || sc.expected ? '<div style="margin-top:3px; color:#334155;">' + formatStepsHtml(sc.target || sc.expected) + '</div>' : '');
+                var okIndHtml = sc.indikator_berhasil
+                    ? '<div style="margin-top:3px; color:#166534; font-size:8pt;"><strong>&#10004; Tanda Berhasil:</strong> ' + esc(sc.indikator_berhasil) + '</div>'
+                    : '';
+                var failIndHtml = sc.indikator_gagal
+                    ? '<div style="margin-top:2px; color:#991b1b; font-size:8pt;"><strong>&#10008; Tanda Gagal:</strong> ' + esc(sc.indikator_gagal) + '</div>'
+                    : '';
                 return '<tr>'
                     + '<td style="text-align:center;">' + (idx + 1) + '</td>'
-                    + '<td><strong>' + esc(sc.id) + '</strong><br><span style="font-size:8pt; color:#475569;">' + esc(sc.kat) + '</span></td>'
-                    + '<td><strong>' + esc(sc.judul) + '</strong><br><span style="font-size:8.5pt; color:#334155;">' + esc(sc.target) + '</span></td>'
-                    + '<td style="white-space:nowrap;">' + passBox + ' Lulus<br>' + failBox + ' Kendala</td>'
+                    + '<td><strong>' + esc(sc.id) + '</strong><br><span style="font-size:8pt; color:#475569;">' + esc(sc.kat || sc.group || '-') + '</span></td>'
+                    + '<td><strong>' + esc(sc.judul || sc.title || '-') + '</strong>' + langkahHtml + okIndHtml + failIndHtml + '</td>'
+                    + '<td style="white-space:nowrap;">' + passBox + ' Berhasil<br>' + failBox + ' Ada Kendala</td>'
                     + '<td>' + noteCell + '</td>'
                     + '</tr>';
             }).join('');
@@ -190,7 +204,7 @@
             var logoLeft = '<img src="' + esc(baseHref + 'assets/Lampung_logo.png') + '" width="54" alt="Lampung">';
             var logoRight = '<img src="' + esc(baseHref + 'assets/logo_RSJ_Baru.png') + '" width="54" alt="RSJD">';
 
-            var docTitle = 'Form UAT - ' + modulName + ' (' + (isBlank ? 'Blanko Kosong' : 'Terisi') + ')';
+            var docTitle = 'Form Evaluasi UAT - ' + modulName + ' (' + (isBlank ? 'Blanko Kosong' : 'Terisi') + ')';
             var wordAttrs = forWord ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"' : '';
 
             return '<!DOCTYPE html><html lang="id"' + wordAttrs + '><head><meta charset="utf-8">'
@@ -217,7 +231,7 @@
                 + '    <td width="76%" style="text-align:center;">'
                 + '      <div style="font-size:11pt; font-weight:bold;">PEMERINTAH PROVINSI LAMPUNG</div>'
                 + '      <div style="font-size:13pt; font-weight:bold;">RUMAH SAKIT JIWA DAERAH</div>'
-                + '      <div style="font-size:9.5pt; font-weight:bold;">FORMULIR CHECKLIST &amp; EVALUASI USER ACCEPTANCE TESTING (UAT)</div>'
+                + '      <div style="font-size:9.5pt; font-weight:bold;">FORMULIR EVALUASI UAT (USER ACCEPTANCE TESTING)</div>'
                 + '      <div style="font-size:8pt; color:#334155;">Jl. Raya Gedong Tataan Km. 13 Telp. (0721) 271170 &mdash; Bandar Lampung</div>'
                 + '    </td>'
                 + '    <td width="12%" style="text-align:center;">' + logoRight + '</td>'
@@ -226,16 +240,16 @@
                 + '  <table class="grid">'
                 + '    <tr><th width="20%">Modul Diuji</th><td width="30%"><strong>' + esc(modulName) + '</strong></td><th width="20%">Tanggal Uji</th><td width="30%">' + (isBlank ? '_____ / _____ / 20____' : esc(stampStr)) + '</td></tr>'
                 + '    <tr><th>Nama Penguji</th><td>' + (isBlank ? '................................................' : esc(draft.tester || tester)) + '</td><th>Profesi / Akun</th><td>' + (isBlank ? '................................................' : esc(acctInfo.accountLabel || '-')) + '</td></tr>'
-                + '    <tr><th>Role &amp; Layout</th><td>' + (isBlank ? '................................................' : esc((acctInfo.roleName || '-') + ' [' + (acctInfo.layoutMode || '-') + ']')) + '</td><th>Jenis Formulir</th><td><strong>' + (isBlank ? 'FORM KOSONG (MANUAL)' : 'FORM TERISI (Lulus Checklist: ' + doneChkCount + '/' + scenarios.length + ')') + '</strong></td></tr>'
+                + '    <tr><th>Peran &amp; Tampilan</th><td>' + (isBlank ? '................................................' : esc((acctInfo.roleName || '-') + ' [' + (acctInfo.layoutMode || '-') + ']')) + '</td><th>Jenis Formulir</th><td><strong>' + (isBlank ? 'FORM KOSONG (MANUAL)' : 'FORM TERISI (Berhasil: ' + doneChkCount + '/' + scenarios.length + ')') + '</strong></td></tr>'
                 + '  </table>'
 
-                + '  <div class="sec-hdr">BAGIAN 1. CHECKLIST SKENARIO PENGUJIAN UAT (' + scenarios.length + ' SKENARIO)</div>'
+                + '  <div class="sec-hdr">BAGIAN 1. DAFTAR FUNGSI MODUL YANG DICOBA (' + scenarios.length + ' FUNGSI)</div>'
                 + '  <table class="grid">'
-                + '    <thead><tr><th width="4%">No</th><th width="16%">Kode &amp; Grup</th><th width="40%">Skenario &amp; Panduan Uji</th><th width="14%">Hasil Uji</th><th width="26%">Catatan / Temuan</th></tr></thead>'
+                + '    <thead><tr><th width="4%">No</th><th width="16%">Kode &amp; Kelompok</th><th width="42%">Arahan Pengerjaan &amp; Tanda Berhasil / Gagal</th><th width="14%">Hasil Uji</th><th width="24%">Catatan / Temuan</th></tr></thead>'
                 + '    <tbody>' + chkRowsHtml + '</tbody>'
                 + '  </table>'
 
-                + '  <div class="sec-hdr">BAGIAN 2. KUESIONER PENILAIAN KUALITAS &amp; KEPUASAN (ISO 25010 + EUCS + SUS &bull; SKALA 1–5)</div>'
+                + '  <div class="sec-hdr">BAGIAN 2. PENILAIAN KEMUDAHAN &amp; KELAYAKAN (SKALA 1–5)</div>'
                 + '  <div style="font-size:8.5pt; margin-bottom:4px;">Skala: <strong>1 = STS</strong> (Sangat Tidak Setuju), <strong>2 = TS</strong> (Tidak Setuju), <strong>3 = N</strong> (Netral), <strong>4 = S</strong> (Setuju), <strong>5 = SS</strong> (Sangat Setuju).</div>'
                 + '  <table class="grid">'
                 + '    <thead><tr><th width="4%">No</th><th width="56%">Dimensi &amp; Pernyataan</th><th width="32%">Pilihan Skala (1–5)</th><th width="8%">Skor</th></tr></thead>'
@@ -336,15 +350,24 @@
 
             var scenRowsHtml = scenarios.map(function (sc) {
                 var rec = chkMap[sc.id] || { status: 'belum', note: '' };
-                return '<tr data-kat="' + esc(sc.kat) + '">'
-                    + '<td><strong>' + esc(sc.id) + '</strong><br><small class="text-muted">' + esc(sc.kat) + '</small></td>'
-                    + '<td><strong>' + esc(sc.judul) + '</strong><br><small class="text-muted">' + esc(sc.target) + '</small></td>'
+                var langkahHtml = sc.langkah
+                    ? '<div style="margin-top:4px; color:#1e293b; line-height:1.45;"><strong>Arahan Pengerjaan:</strong><br>' + formatStepsHtml(sc.langkah) + '</div>'
+                    : (sc.target || sc.expected ? '<div style="margin-top:3px; color:#475569;">' + formatStepsHtml(sc.target || sc.expected) + '</div>' : '');
+                var okIndHtml = sc.indikator_berhasil
+                    ? '<div style="margin-top:5px; font-size:11.5px; color:#166534; background:#f0fdf4; border-left:3px solid #16a34a; padding:4px 8px; border-radius:3px;"><strong><i class="fa fa-check-circle"></i> Indikator Berhasil:</strong> ' + esc(sc.indikator_berhasil) + '</div>'
+                    : '';
+                var failIndHtml = sc.indikator_gagal
+                    ? '<div style="margin-top:4px; font-size:11.5px; color:#991b1b; background:#fef2f2; border-left:3px solid #dc2626; padding:4px 8px; border-radius:3px;"><strong><i class="fa fa-times-circle"></i> Indikator Gagal:</strong> ' + esc(sc.indikator_gagal) + '</div>'
+                    : '';
+                return '<tr data-kat="' + esc(sc.kat || sc.group || '') + '">'
+                    + '<td><strong>' + esc(sc.id) + '</strong><br><small class="text-muted">' + esc(sc.kat || sc.group || '-') + '</small></td>'
+                    + '<td><div style="font-size:13px; font-weight:700; color:#0f172a;">' + esc(sc.judul || sc.title || '-') + '</div>' + langkahHtml + okIndHtml + failIndHtml + '</td>'
                     + '<td><select class="form-control input-sm js-uat-scen-status" data-id="' + esc(sc.id) + '">'
-                    + '  <option value="belum" ' + (rec.status === 'belum' ? 'selected' : '') + '>Belum Diuji</option>'
-                    + '  <option value="lulus" ' + (rec.status === 'lulus' ? 'selected' : '') + '>Lulus (PASS)</option>'
-                    + '  <option value="kendala" ' + (rec.status === 'kendala' ? 'selected' : '') + '>Ada Kendala (FAIL)</option>'
+                    + '  <option value="belum" ' + (rec.status === 'belum' ? 'selected' : '') + '>Belum Dicoba</option>'
+                    + '  <option value="lulus" ' + (rec.status === 'lulus' ? 'selected' : '') + '>Berhasil</option>'
+                    + '  <option value="kendala" ' + (rec.status === 'kendala' ? 'selected' : '') + '>Ada Kendala</option>'
                     + '</select></td>'
-                    + '<td><input type="text" class="form-control input-sm js-uat-scen-note" data-id="' + esc(sc.id) + '" value="' + esc(rec.note || '') + '" placeholder="Catatan penguji..."></td>'
+                    + '<td><input type="text" class="form-control input-sm js-uat-scen-note" data-id="' + esc(sc.id) + '" value="' + esc(rec.note || '') + '" placeholder="Tulis kendala/catatan jika ada..."></td>'
                     + '</tr>';
             }).join('');
 
@@ -403,8 +426,8 @@
 
             var html = '<div class="content-wrapper">'
                 + '<section class="content-header">'
-                + '  <h1>Checklist &amp; Evaluasi UAT Terpadu <small>' + esc(modulName) + ' (ISO/IEC 25010 &bull; EUCS &bull; SUS)</small></h1>'
-                + '  <ol class="breadcrumb"><li><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> Home</a></li><li class="active">Checklist &amp; Evaluasi UAT</li></ol>'
+                + '  <h1>Evaluasi UAT <small>Pengujian Fitur &amp; Masukan Pengguna &mdash; ' + esc(modulName) + '</small></h1>'
+                + '  <ol class="breadcrumb"><li><a href="#" class="js-nav-action" data-nav="' + esc(cfg.homeNav || 'mpp_dashboard') + '"><i class="fa fa-dashboard"></i> Home</a></li><li class="active">Evaluasi UAT</li></ol>'
                 + '</section>'
                 + '<section class="content">'
 
@@ -419,7 +442,7 @@
                 + '<div class="box box-solid" style="border-top:3px solid #0f172a;">'
                 + '  <div class="box-body" style="background:#f8fafc; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">'
                 + '    <div>'
-                + '      <strong><i class="fa fa-download text-primary"></i> Unduh / Cetak Formulir Checklist, Kuesioner &amp; Masukan UAT:</strong><br>'
+                + '      <strong><i class="fa fa-download text-primary"></i> Unduh / Cetak Formulir Evaluasi UAT:</strong><br>'
                 + '      <label class="radio-inline" style="margin-top:4px;"><input type="radio" name="uatExportFillMode" value="terisi" checked> <strong>Kondisi Terisi</strong> (Memuat jawaban saat ini)</label>'
                 + '      <label class="radio-inline" style="margin-top:4px;"><input type="radio" name="uatExportFillMode" value="kosong"> <strong>Kondisi Kosong</strong> (Blanko cetak untuk ditulis tangan)</label>'
                 + '    </div>'
@@ -431,10 +454,10 @@
                 + '  </div>'
                 + '</div>'
 
-                // BAGIAN 1: CHECKLIST SKENARIO PENGUJIAN UAT
+                // BAGIAN 1: DAFTAR FUNGSI MODUL YANG DICOBA
                 + '<div class="box box-success" id="boxBagian1Checklist" style="border-top:3px solid #16a34a;">'
                 + '  <div class="box-header with-border">'
-                + '    <h3 class="box-title"><i class="fa fa-check-square-o"></i> Bagian 1. Checklist Skenario Pengujian UAT (' + scenarios.length + ' Skenario)</h3>'
+                + '    <h3 class="box-title"><i class="fa fa-check-square-o"></i> Bagian 1. Daftar Fungsi yang Dicoba (' + scenarios.length + ' Fungsi)</h3>'
                 + '    <div class="box-tools pull-right" style="display:flex; gap:8px; align-items:center;">'
                 + '      <select id="fltScenKategori" class="form-control input-sm" style="width:auto; display:inline-block;">'
                 + '        <option value="">Semua Kelompok (' + scenarios.length + ')</option>'
@@ -444,22 +467,22 @@
                 + '  </div>'
                 + '  <div class="box-body">'
                 + '    <div style="margin-bottom:10px;">'
-                + '      <div id="uatChecklistProgLabel" style="font-weight:700; margin-bottom:4px;">Progres Pengujian: ' + chkDone + ' / ' + scenarios.length + ' Skenario Lulus (' + chkPct + '%)</div>'
+                + '      <div id="uatChecklistProgLabel" style="font-weight:700; margin-bottom:4px;">Progres Uji Fungsi: ' + chkDone + ' / ' + scenarios.length + ' Fungsi Berhasil (' + chkPct + '%)</div>'
                 + '      <div class="progress progress-sm active" style="margin-bottom:0;"><div id="uatChecklistProgBar" class="progress-bar progress-bar-success progress-bar-striped" style="width:' + chkPct + '%"></div></div>'
                 + '    </div>'
                 + '    <div class="table-responsive"><table class="table table-bordered table-condensed table-striped" id="tableUnifiedChecklist" style="font-size:12.5px;">'
-                + '      <thead><tr class="bg-gray"><th width="16%">Kode</th><th width="44%">Skenario &amp; Panduan Uji</th><th width="16%">Status</th><th width="24%">Catatan Penguji</th></tr></thead>'
-                + '      <tbody>' + (scenRowsHtml || '<tr><td colspan="4" class="text-center text-muted">Belum ada skenario terdefinisi.</td></tr>') + '</tbody>'
+                + '      <thead><tr class="bg-gray"><th width="14%">Kelompok</th><th width="50%">Fungsi, Arahan Pengerjaan &amp; Tanda Berhasil / Gagal</th><th width="14%">Hasil Uji</th><th width="22%">Catatan Penguji</th></tr></thead>'
+                + '      <tbody>' + (scenRowsHtml || '<tr><td colspan="4" class="text-center text-muted">Belum ada daftar fungsi uji.</td></tr>') + '</tbody>'
                 + '    </table></div>'
                 + '  </div>'
                 + '</div>'
 
-                // BAGIAN 2: KUESIONER PENILAIAN SKALA LIKERT 1-5
+                // BAGIAN 2: PENILAIAN KEMUDAHAN & KELAYAKAN (SKALA 1-5)
                 + '<div class="row">'
                 + '  <div class="col-md-8">'
                 + '    <div class="box box-primary" style="border-top:3px solid #2563eb;">'
                 + '      <div class="box-header with-border">'
-                + '        <h3 class="box-title"><i class="fa fa-star-half-o"></i> Bagian 2. Kuesioner Penilaian Kualitas &amp; Kepuasan (Skala Likert 1–5)</h3>'
+                + '        <h3 class="box-title"><i class="fa fa-star-half-o"></i> Bagian 2. Penilaian Kemudahan &amp; Kelayakan (Skala 1–5)</h3>'
                 + '        <div class="box-tools pull-right"><button type="button" class="btn btn-xs btn-info js-fill-all-5" title="Isi cepat nilai 4-5 untuk simulasi">Isi Cepat (4-5)</button></div>'
                 + '      </div>'
                 + '      <div class="box-body">'
@@ -512,13 +535,17 @@
                 + '    <div class="row">'
                 + '      <div class="col-md-4 form-group"><label>2. Kategori Fokus Utama</label>'
                 + '        <select id="evalKategoriFokus" class="form-control">'
-                + '          <option value="Keseluruhan Modul & Alur MPP">Keseluruhan Modul &amp; Alur MPP</option>'
-                + '          <option value="Login, Akun, Role & Menu (Topnav/Sidebar)">Login, Akun, Role &amp; Menu (Topnav/Sidebar)</option>'
-                + '          <option value="Form A (Hal 1 & Hal 2)">Form A (Hal 1 &amp; Hal 2)</option>'
-                + '          <option value="Form B (Pill Editor, Saran AI & Terminasi)">Form B (Pill Editor, Saran AI &amp; Terminasi)</option>'
-                + '          <option value="Operan Lintas Petugas / Ruangan">Operan Lintas Petugas / Ruangan</option>'
-                + '          <option value="Pratinjau Cetak RM. 11 a/b">Pratinjau Cetak RM. 11 a/b</option>'
-                + '          <option value="Bug / Ketidaksesuaian Teknis">Bug / Ketidaksesuaian Teknis</option>'
+                + ((Array.isArray(cfg.kategoriFokusOptions) && cfg.kategoriFokusOptions.length)
+                    ? cfg.kategoriFokusOptions.map(function (optStr) {
+                        return '<option value="' + esc(optStr) + '">' + esc(optStr) + '</option>';
+                    }).join('')
+                    : '          <option value="Keseluruhan Modul & Alur MPP">Keseluruhan Modul &amp; Alur MPP</option>'
+                    + '          <option value="Login, Akun, Role & Menu (Topnav/Sidebar)">Login, Akun, Role &amp; Menu (Topnav/Sidebar)</option>'
+                    + '          <option value="Form A (Hal 1 & Hal 2)">Form A (Hal 1 &amp; Hal 2)</option>'
+                    + '          <option value="Form B (Pill Editor, Saran AI & Terminasi)">Form B (Pill Editor, Saran AI &amp; Terminasi)</option>'
+                    + '          <option value="Operan Lintas Petugas / Ruangan">Operan Lintas Petugas / Ruangan</option>'
+                    + '          <option value="Pratinjau Cetak RM. 11 a/b">Pratinjau Cetak RM. 11 a/b</option>'
+                    + '          <option value="Bug / Ketidaksesuaian Teknis">Bug / Ketidaksesuaian Teknis</option>')
                 + '        </select>'
                 + '      </div>'
                 + '      <div class="col-md-8 form-group"><label>Nama Penguji Tercatat</label>'
@@ -591,7 +618,7 @@
                 var curMap = (typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {};
                 var doneCnt = scenarios.filter(function (s) { return curMap[s.id] && curMap[s.id].status === 'lulus'; }).length;
                 var pctVal = scenarios.length ? Math.round((doneCnt / scenarios.length) * 100) : 0;
-                $('#uatChecklistProgLabel').text('Progres Pengujian: ' + doneCnt + ' / ' + scenarios.length + ' Skenario Lulus (' + pctVal + '%)');
+                $('#uatChecklistProgLabel').text('Progres Uji Fungsi: ' + doneCnt + ' / ' + scenarios.length + ' Fungsi Berhasil (' + pctVal + '%)');
                 $('#uatChecklistProgBar').css('width', pctVal + '%');
             });
 
