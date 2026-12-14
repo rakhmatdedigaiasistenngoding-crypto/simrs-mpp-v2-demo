@@ -614,36 +614,41 @@
             var roleObj = global.MppAccountsEngine.getActiveRoleObj();
             var mode = global.MppAccountsEngine.getEffectiveLayoutMode();
             var offset = Number(this.state.sim_date_offset_days || 0);
-            var totalScen = (this.seedPayload.uat_scenarios || []).length;
-            var evalCount = (this.state.uat_evaluations || []).length;
-            var passedScen = 0;
-            Object.keys(this.state.uat_checklist || {}).forEach(function (k) {
-                if (this.state.uat_checklist[k] && this.state.uat_checklist[k].status === 'lulus') passedScen++;
-            }, this);
+            var isAdmin = this.isAdminMode();
+            var $bar = $('#uatSimBar');
 
-            var modeText = mode === 'topnav' ? 'Topnav Ungu (Permanen)' : 'Sidebar Hijau (Permanen)';
+            var modeText = mode === 'topnav' ? 'Topnav Ungu' : 'Sidebar Hijau';
             var dateBadge = offset === 0 ? 'Tgl Sim: Hari Ini (' + fmtDmy(this.getSimTodayYmd()) + ')' : 'Tgl Sim: +' + offset + ' Hari (' + fmtDmy(this.getSimTodayYmd()) + ')';
 
-            $('#uatSimBar').html(
-                '<div class="uat-sim-left">'
-                + '<span class="uat-pill" style="background:#7c3aed; border-color:#a78bfa; font-weight:700;"><i class="fa fa-flask"></i> SIMULASI UAT MPP v2.1 (0% PII)</span>'
-                + '<span class="uat-pill"><i class="fa fa-user"></i> Penguji: <strong>' + esc(this.testerName) + '</strong></span>'
-                + '<span class="uat-pill"><i class="fa fa-user-md"></i> Login: <strong>' + esc(acct ? acct.display_name : '-') + '</strong></span>'
-                + '<span class="uat-pill">Role: <strong>' + esc(roleObj ? roleObj.nama_role : '-') + '</strong> &bull; ' + esc(modeText) + '</span>'
-                + '<button type="button" class="btn btn-xs ' + (offset > 0 ? 'btn-warning' : 'btn-default') + ' js-toggle-sim-day" title="Geser tanggal simulasi +1 hari untuk uji Append Form A Hal 2 Beda Hari">'
-                + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
-                + '</div>'
-                + '<div class="uat-sim-right">'
-                + '<button type="button" class="btn btn-xs btn-primary js-sim-logout"><i class="fa fa-sign-out"></i> Ganti User (Login)</button>'
-                + (this.isAdminMode()
-                    ? '<button type="button" class="btn btn-xs btn-info js-open-acct-settings"><i class="fa fa-cogs"></i> Pengaturan Akun &amp; Menu</button>'
+            if (!isAdmin) {
+                $bar.addClass('uat-sim-bar-compact').html(
+                    '<div class="uat-sim-left">'
+                    + '<span class="uat-pill" style="background:#7c3aed; border-color:#a78bfa; font-weight:700;"><i class="fa fa-flask"></i> MODE SIMULASI UAT (0% PII)</span>'
+                    + '<span style="color:#cbd5e1; font-size:11px;"><i class="fa fa-shield text-green"></i> Data pasien fiktif khusus uji coba</span>'
+                    + '</div>'
+                    + '<div class="uat-sim-right">'
+                    + '<button type="button" class="btn btn-xs ' + (offset > 0 ? 'btn-warning' : 'btn-default') + ' js-toggle-sim-day" title="Geser tanggal simulasi +1 hari untuk uji Append Form A Hal 2 Beda Hari">'
+                    + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
+                    + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Data Uji</button>'
+                    + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
+                    + '</div>'
+                );
+            } else {
+                $bar.removeClass('uat-sim-bar-compact').html(
+                    '<div class="uat-sim-left">'
+                    + '<span class="uat-pill" style="background:#7c3aed; border-color:#a78bfa; font-weight:700;"><i class="fa fa-flask"></i> ADMIN UAT LOKAL (0% PII)</span>'
+                    + '<span class="uat-pill"><i class="fa fa-user-md"></i> <strong>' + esc(acct ? acct.display_name : this.testerName) + '</strong> &bull; ' + esc(roleObj ? roleObj.nama_role : '-') + ' (' + esc(modeText) + ')</span>'
+                    + '<button type="button" class="btn btn-xs ' + (offset > 0 ? 'btn-warning' : 'btn-default') + ' js-toggle-sim-day" title="Geser tanggal simulasi +1 hari untuk uji Append Form A Hal 2 Beda Hari">'
+                    + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
+                    + '</div>'
+                    + '<div class="uat-sim-right">'
+                    + '<button type="button" class="btn btn-xs btn-info js-open-acct-settings"><i class="fa fa-cogs"></i> Pengaturan Akun &amp; Menu</button>'
                     + '<a href="http://localhost/simrs-uat-admin/" target="_blank" class="btn btn-xs btn-default" title="Buka Portal Admin Vault & Tracking UAT Universal"><i class="fa fa-shield text-blue"></i> Admin Vault UAT</a>'
-                    : '')
-                + '<button type="button" class="btn btn-xs btn-warning js-open-uat-eval js-uat-only-tip" data-toggle="tooltip" data-container="body" data-placement="bottom" title="Khusus Pengujian UAT: Menu ini hanya muncul saat simulasi/pengujian saja dan TIDAK akan muncul saat diterapkan di SIMRS produksi."><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT (' + passedScen + '/' + totalScen + (evalCount ? ' &bull; ' + evalCount : '') + ')</button>'
-                + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Simulasi</button>'
-                + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
-                + '</div>'
-            );
+                    + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Data Uji</button>'
+                    + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
+                    + '</div>'
+                );
+            }
             this._refreshTooltips();
         },
 

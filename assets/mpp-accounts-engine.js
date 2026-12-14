@@ -263,7 +263,6 @@
                     + '  <a href="#" class="sidebar-toggle js-toggle-sidebar" role="button"><span class="sr-only">Toggle navigation</span></a>'
                     + '  <div class="navbar-custom-menu"><ul class="nav navbar-nav">'
                     + '    <li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span class="hidden-xs">Catatan User</span></a></li>'
-                    + '    <li><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="bottom" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o"></i> <span class="hidden-xs">Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>'
                     + '    <li><a href="#" onclick="return false;"><span class="hidden-xs">' + dateStr + '</span> <span id="simrsClock">' + timeStr + '</span></a></li>'
                     + '    <li class="hidden-sm hidden-xs"><a href="#" class="js-open-role-switch" title="Klik untuk beralih role">Hak Akses User | <b><i class="fa fa-user"></i> ' + hakSide + '</b></a></li>'
                     + '    <li class="dropdown user user-menu">'
@@ -326,24 +325,10 @@
                 if (isMppRole && hasMpp) {
                     sbHtml += '<li class="header" style="color:#f39c12; font-weight:bold;">MPP</li>';
                     sbHtml += '<li class="' + ((activeRoute.page === 'dashboard' || activeRoute.page === 'form') ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> <span>Dashboard MPP</span></a></li>';
-                } else if (hasMpp) {
-                    sbHtml += '<li class="header" style="color:#38bdf8; font-weight:bold;">AKSES CEPAT MPP</li>';
-                    sbHtml += '<li><a href="#" class="js-quick-pick-role" data-role="MANAJEMEN PELAYANAN PASIEN V2.1"><i class="fa fa-stethoscope"></i> <span>Masuk Dashboard MPP V2.1</span></a></li>';
                 }
 
                 sbHtml += '<li class="header" style="color:#fbbf24; font-weight:bold;">UMPAN BALIK UAT</li>';
                 sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="right" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o text-yellow"></i> <span>Checklist &amp; Evaluasi UAT</span>' + ((checklistBadge || evalCount > 0) ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + esc(checklistBadge || String(evalCount)) + '</small></span>' : '') + '</a></li>';
-
-                if (hasMultiRole) {
-                    sbHtml += '<li class="header" style="color:#94a3b8;">ROLE &amp; UNIT ASLI (' + (acct.roles || []).length + ')</li>';
-                    (acct.roles || []).forEach(function (rl) {
-                        var isCur = String(rl.nama_role).toUpperCase() === String(roleLabel).toUpperCase();
-                        sbHtml += '<li class="' + (isCur ? 'active' : '') + '"><a href="#" class="js-quick-pick-role" data-role="' + esc(rl.nama_role) + '"><i class="fa ' + (isCur ? 'fa-check-circle text-green' : 'fa-exchange') + '"></i> <span>' + esc(rl.nama_role) + '</span></a></li>';
-                    });
-                }
-
-                sbHtml += '<li class="header" style="color:#94a3b8;">SESI LOGIN</li>';
-                sbHtml += '<li><a href="#" class="js-sim-logout"><i class="fa fa-sign-out text-red"></i> <span>Ganti Petugas (Sign Out)</span></a></li>';
 
                 sbHtml += '</ul></section>';
                 $sidebarMount.html(sbHtml);
