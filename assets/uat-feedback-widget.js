@@ -74,7 +74,8 @@
                         $('#fbCatatan').val('');
                         $box.removeClass('alert-warning alert-danger alert-info').addClass('alert-success').html('<i class="fa fa-check-circle"></i> <strong>Terima kasih!</strong> Catatan uji Anda sudah tersimpan ke Server Cloud Tim IT.').show();
                     } else if (res && res.authExpired) {
-                        $box.removeClass('alert-success alert-info').addClass('alert-danger').html('<i class="fa fa-lock"></i> ' + (res.error || 'Token UAT diperbarui admin; muat ulang halaman.')).show();
+                        var errEsc = (global.SimrsUatClient && global.SimrsUatClient.escapeHtml) ? global.SimrsUatClient.escapeHtml(res.error || 'Token UAT diperbarui admin; muat ulang halaman.') : 'Token UAT diperbarui admin; muat ulang halaman.';
+                        $box.removeClass('alert-success alert-info').addClass('alert-danger').html('<i class="fa fa-lock"></i> ' + errEsc).show();
                     } else {
                         $('#fbCatatan').val('');
                         $box.removeClass('alert-success alert-danger').addClass('alert-warning').html('<i class="fa fa-clock-o"></i> Koneksi cloud sibuk. Catatan masuk antrean kirim ulang &amp; tersimpan lokal.').show();

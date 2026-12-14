@@ -581,7 +581,7 @@
                     $(this).toggle(!k || rowK === k);
                 });
             });
-            $container.on('change', '.js-uat-scen-status, .js-uat-scen-note', function () {
+            $container.off('.uateval').on('change.uateval', '.js-uat-scen-status, .js-uat-scen-note', function () {
                 var id = $(this).data('id');
                 var st = $container.find('.js-uat-scen-status[data-id="' + id + '"]').val();
                 var nt = $container.find('.js-uat-scen-note[data-id="' + id + '"]').val();
