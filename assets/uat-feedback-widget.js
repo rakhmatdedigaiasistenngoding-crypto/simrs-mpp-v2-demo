@@ -63,6 +63,7 @@
                     action: 'quick_note',
                     event_type: 'quick_note',
                     module_id: (typeof opts.getModuleId === 'function' ? opts.getModuleId() : '') || cfg.moduleId || 'mpp-v2-1',
+                    session_id: (typeof opts.getSessionId === 'function' ? opts.getSessionId() : '') || '',
                     acct_key: acctKey,
                     display_label_uat: dispLbl || payload.tester,
                     kategori_fokus: payload.kategori,

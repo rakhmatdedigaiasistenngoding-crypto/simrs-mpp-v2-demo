@@ -390,6 +390,7 @@
                     getTesterName: function () { return self.testerName; },
                     getKodeUji: function () { return self.isLocalOpenMode ? self.kodeUji : '-'; },
                     getModuleId: function () { return 'mpp-v2-1'; },
+                    getSessionId: function () { return self.activeSessionId || ''; },
                     getAcctKey: function () {
                         var acct = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveAccount() : null;
                         return acct ? acct.acct_key : '';
@@ -759,7 +760,7 @@
                         isOnlineMode: function () { return !self.isLocalOpenMode; },
                         onRetryOutbox: function () {
                             if (global.SimrsUatClient && global.SimrsUatClient.flushUatCloudOutbox) {
-                                return global.SimrsUatClient.flushUatCloudOutbox(fbCfgRef.cloudApiUrl, self.ingestToken);
+                                return global.SimrsUatClient.flushUatCloudOutbox(fbCfgRef.cloudApiUrl, self.ingestToken, self.activeSessionId || '');
                             }
                             return Promise.resolve({ ok: false, sent: 0, remaining: 0 });
                         },
