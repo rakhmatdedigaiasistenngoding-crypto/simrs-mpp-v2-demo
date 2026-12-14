@@ -25,22 +25,24 @@
 
         $('#formFeedbackUat').on('submit', function (e) {
             e.preventDefault();
-            var cfg = global.SIMRS_UAT_FEEDBACK_CFG || {};
+            var cfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
+            var isOnline = (typeof opts.isOnlineMode === 'function') ? Boolean(opts.isOnlineMode()) : !/^(localhost|127\.0\.0\.1)$/i.test(String(global.location.hostname || ''));
+            var acctKey = (typeof opts.getAcctKey === 'function') ? opts.getAcctKey() : '';
+            var dispLbl = (typeof opts.getDisplayLabel === 'function') ? opts.getDisplayLabel() : '';
+            var ingestTok = (typeof opts.getIngestToken === 'function') ? opts.getIngestToken() : '';
+
             var payload = {
-                tester: $.trim($('#fbTesterName').val()) || 'Penguji RSJ',
-                kode_uji: $.trim($('#fbKodeUji').val()) || '-',
+                tester: isOnline ? (dispLbl || 'Penguji RSJ') : ($.trim($('#fbTesterName').val()) || 'Penguji RSJ'),
                 modul: cfg.modul || 'simrs-uat-demo',
                 tab_aktif: (typeof opts.getActiveTabLabel === 'function') ? opts.getActiveTabLabel() : '-',
                 periode: (typeof opts.getPeriodLabel === 'function') ? opts.getPeriodLabel() : '-',
                 kategori: $('#fbKategori').val(),
-                catatan: $.trim($('#fbCatatan').val()),
-                user_agent: navigator.userAgent
+                catatan: $.trim($('#fbCatatan').val())
             };
             if (!payload.catatan) return;
 
             var summaryText = '[CATATAN UJI SIMRS]\n'
                 + 'Penguji  : ' + payload.tester + '\n'
-                + 'Kode Uji : ' + payload.kode_uji + '\n'
                 + 'Modul    : ' + payload.modul + '\n'
                 + 'Konteks  : ' + payload.tab_aktif + ' (' + payload.periode + ')\n'
                 + 'Kategori : ' + payload.kategori + '\n'
@@ -54,6 +56,32 @@
 
             var $btn = $('#btnSubmitFeedback');
             var $box = $('#fbResultBox');
+
+            if (isOnline && cfg.cloudApiUrl && ingestTok && acctKey && global.SimrsUatClient && global.SimrsUatClient.sendUatCloud) {
+                $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengirim...');
+                global.SimrsUatClient.sendUatCloud(cfg.cloudApiUrl, ingestTok, {
+                    action: 'quick_note',
+                    event_type: 'quick_note',
+                    module_id: (typeof opts.getModuleId === 'function' ? opts.getModuleId() : '') || cfg.moduleId || 'mpp-v2-1',
+                    acct_key: acctKey,
+                    display_label_uat: dispLbl || payload.tester,
+                    kategori_fokus: payload.kategori,
+                    komentar_saran: '[' + payload.tab_aktif + '] ' + payload.catatan,
+                    source_env: 'online'
+                }).then(function (res) {
+                    $btn.prop('disabled', false).html('<i class="fa fa-paper-plane"></i> Kirim Catatan (1 Klik)');
+                    if (res && res.ok) {
+                        $('#fbCatatan').val('');
+                        $box.removeClass('alert-warning alert-danger alert-info').addClass('alert-success').html('<i class="fa fa-check-circle"></i> <strong>Terima kasih!</strong> Catatan uji Anda sudah tersimpan ke Server Cloud Tim IT.').show();
+                    } else if (res && res.authExpired) {
+                        $box.removeClass('alert-success alert-info').addClass('alert-danger').html('<i class="fa fa-lock"></i> ' + (res.error || 'Token UAT diperbarui admin; muat ulang halaman.')).show();
+                    } else {
+                        $('#fbCatatan').val('');
+                        $box.removeClass('alert-success alert-danger').addClass('alert-warning').html('<i class="fa fa-clock-o"></i> Koneksi cloud sibuk. Catatan masuk antrean kirim ulang &amp; tersimpan lokal.').show();
+                    }
+                });
+                return;
+            }
 
             if (cfg.appsScriptUrl) {
                 $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengirim...');

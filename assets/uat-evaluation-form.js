@@ -315,11 +315,15 @@
 
             var tester = (typeof cfg.getTesterName === 'function') ? cfg.getTesterName() : 'Penguji UAT';
             var acctInfo = (typeof cfg.getAccountSummary === 'function') ? cfg.getAccountSummary() : {};
-            var kodeUji = (typeof cfg.getKodeUji === 'function') ? cfg.getKodeUji() : '-';
+            var isOnlineMode = (typeof cfg.isOnlineMode === 'function') ? Boolean(cfg.isOnlineMode()) : !/^(localhost|127\.0\.0\.1)$/i.test(String(global.location.hostname || ''));
+            var effectiveTester = isOnlineMode ? (acctInfo.accountLabel || tester) : tester;
+            var kodeUji = isOnlineMode ? '' : ((typeof cfg.getKodeUji === 'function') ? cfg.getKodeUji() : '-');
             var modulName = (typeof cfg.getModuleName === 'function') ? cfg.getModuleName() : 'SIMRS UAT';
             var savedList = (typeof cfg.getEvaluations === 'function') ? (cfg.getEvaluations() || []) : [];
             var scenarios = (typeof cfg.getScenarios === 'function') ? (cfg.getScenarios() || []) : [];
             var chkMap = (typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {};
+            var pendingOutbox = (global.SimrsUatClient && typeof global.SimrsUatClient.getUatCloudOutboxCount === 'function')
+                ? global.SimrsUatClient.getUatCloudOutboxCount() : 0;
 
             this._ratings = {};
             var self = this;
@@ -403,6 +407,13 @@
                 + '  <ol class="breadcrumb"><li><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> Home</a></li><li class="active">Checklist &amp; Evaluasi UAT</li></ol>'
                 + '</section>'
                 + '<section class="content">'
+
+                + (pendingOutbox > 0
+                    ? '<div class="alert alert-warning" id="uatOutboxBanner" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">'
+                      + '<div><i class="fa fa-cloud-upload"></i> Terdapat <strong>' + pendingOutbox + ' data UAT</strong> di antrean lokal yang belum terkirim ke server cloud.</div>'
+                      + '<button type="button" id="btnUatRetryOutbox" class="btn btn-warning btn-sm"><i class="fa fa-refresh"></i> Kirim Ulang ke Server</button>'
+                      + '</div>'
+                    : '')
 
                 // Toolbar Unduh & Cetak Form (Kondisi Kosong vs Terisi -> PDF / Word / Print Langsung)
                 + '<div class="box box-solid" style="border-top:3px solid #0f172a;">'
@@ -511,7 +522,8 @@
                 + '        </select>'
                 + '      </div>'
                 + '      <div class="col-md-8 form-group"><label>Nama Penguji Tercatat</label>'
-                + '        <input type="text" id="evalNamaPengujiInput" class="form-control" value="' + esc(tester) + '" required placeholder="Nama Anda / Unit / Profesi">'
+                + '        <input type="text" id="evalNamaPengujiInput" class="form-control" value="' + esc(effectiveTester) + '" ' + (isOnlineMode ? 'readonly style="background:#f8fafc;"' : 'required') + ' placeholder="Nama Anda / Unit / Profesi">'
+                + (isOnlineMode ? '<small class="text-muted"><i class="fa fa-shield text-green"></i> Mode Online (0% PII): identitas pengiriman otomatis memakai inisial akun UAT terdaftar.</small>' : '')
                 + '      </div>'
                 + '    </div>'
                 + '    <div class="row">'
@@ -543,6 +555,23 @@
                 + '</section></div>';
 
             $container.html(html);
+
+            $('#btnUatRetryOutbox').on('click', function () {
+                var $rb = $(this);
+                if (typeof cfg.onRetryOutbox !== 'function') return;
+                $rb.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengirim...');
+                Promise.resolve(cfg.onRetryOutbox()).then(function (r) {
+                    $rb.prop('disabled', false).html('<i class="fa fa-refresh"></i> Kirim Ulang ke Server');
+                    if (global.Swal) {
+                        if (r && r.authExpired) {
+                            global.Swal.fire('Token UAT Diperbarui', 'Muat ulang halaman dan masukkan Kode Uji terbaru agar antrean dapat dikirim.', 'warning');
+                        } else {
+                            global.Swal.fire('Sinkronisasi Antrean', 'Terkirim: ' + ((r && r.sent) || 0) + ' item, tersisa: ' + ((r && r.remaining) || 0) + ' item.', (r && r.remaining === 0) ? 'success' : 'info');
+                        }
+                    }
+                    self.renderPage($container, cfg);
+                });
+            });
 
             // Checklist event bindings
             $('#fltScenKategori').on('change', function () {
@@ -692,10 +721,10 @@
 
                 var record = {
                     id_eval: 'EVAL-' + Date.now(),
+                    eval_uid: (global.SimrsUatClient && global.SimrsUatClient.makeEventUid) ? global.SimrsUatClient.makeEventUid('EVAL') : ('EVAL-' + Date.now()),
                     type: 'uat_evaluation',
                     created_at: stamp,
-                    tester: $.trim($('#evalNamaPengujiInput').val()) || tester,
-                    kode_uji: kodeUji,
+                    tester: isOnlineMode ? (acctInfo.accountLabel || effectiveTester) : ($.trim($('#evalNamaPengujiInput').val()) || tester),
                     modul: modulName,
                     account_key: acctInfo.acctKey || '',
                     account_label: acctInfo.accountLabel || '-',
@@ -710,35 +739,56 @@
                     kategori_fokus: $('#evalKategoriFokus').val() || 'Umum',
                     komentar_baik: kBaik,
                     komentar_kendala: kKendala,
-                    komentar_saran: kSaran
+                    komentar_saran: kSaran,
+                    checklist_snapshot: JSON.parse(JSON.stringify((typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {}))
                 };
 
-                if (typeof cfg.onSave === 'function') {
-                    cfg.onSave(record);
-                }
+                var $submitBtn = $('#btnSubmitEvaluasiUat');
+                $submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan &amp; Mengirim...');
 
+                var saveResultPromise = (typeof cfg.onSave === 'function') ? Promise.resolve(cfg.onSave(record)) : Promise.resolve({ ok: true });
+
+                // Fallback legacy Apps Script hanya jika cloudApiUrl tidak dikonfigurasi
                 var fbCfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
-                if (fbCfg.appsScriptUrl) {
+                if (!fbCfg.cloudApiUrl && fbCfg.appsScriptUrl) {
                     fetch(fbCfg.appsScriptUrl, {
                         method: 'POST',
                         mode: 'no-cors',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify(Object.assign({ user_agent: navigator.userAgent }, record))
+                        body: JSON.stringify(record)
                     }).catch(function () {});
                 }
 
-                if (global.Swal) {
-                    global.Swal.fire({
-                        icon: 'success',
-                        title: 'Penilaian UAT Tersimpan!',
-                        html: 'Skor Rata-rata: <b>' + sc.mean.toFixed(2) + ' / 5.00</b> (' + esc(sc.interp.text) + ')<br>Keputusan: <b>' + esc(signMeta.label) + '</b>.',
-                        confirmButtonText: 'OK'
-                    }).then(function () {
+                saveResultPromise.then(function (cloudRes) {
+                    $submitBtn.prop('disabled', false).html('<i class="fa fa-paper-plane"></i> Simpan &amp; Kirim Penilaian UAT');
+                    var titleMsg = 'Penilaian UAT Tersimpan!';
+                    var iconType = 'success';
+                    var extraLine = '';
+                    if (cloudRes && cloudRes.cloudSaved) {
+                        titleMsg = 'Tersimpan &amp; Terkirim ke Server Cloud!';
+                        extraLine = '<br><span style="color:#15803d; font-size:12px;"><i class="fa fa-cloud-upload"></i> Data masuk ke server pusat Tim IT.</span>';
+                    } else if (cloudRes && cloudRes.authExpired) {
+                        iconType = 'warning';
+                        titleMsg = 'Tersimpan Lokal (Sesi UAT Kadaluarsa)';
+                        extraLine = '<br><span style="color:#b91c1c; font-size:12px;">Token/Kode Uji telah diperbarui admin. Muat ulang halaman dengan Kode Uji terbaru.</span>';
+                    } else if (cloudRes && cloudRes.queued) {
+                        iconType = 'info';
+                        titleMsg = 'Tersimpan Lokal &amp; Masuk Antrean Kirim';
+                        extraLine = '<br><span style="color:#b45309; font-size:12px;">Koneksi cloud sedang sibuk. Gunakan tombol Kirim Ulang saat online.</span>';
+                    }
+                    if (global.Swal) {
+                        global.Swal.fire({
+                            icon: iconType,
+                            title: titleMsg,
+                            html: 'Skor Rata-rata: <b>' + sc.mean.toFixed(2) + ' / 5.00</b> (' + esc(sc.interp.text) + ')<br>Keputusan: <b>' + esc(signMeta.label) + '</b>.' + extraLine,
+                            confirmButtonText: 'OK'
+                        }).then(function () {
+                            self.renderPage($container, cfg);
+                        });
+                    } else {
                         self.renderPage($container, cfg);
-                    });
-                } else {
-                    self.renderPage($container, cfg);
-                }
+                    }
+                });
             });
         }
     };

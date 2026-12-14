@@ -378,11 +378,161 @@
         this.$modal.modal('show');
     };
 
+    var OUTBOX_KEY = 'simrs_uat_cloud_outbox_v1';
+    var _memOutbox = [];
+
+    function makeEventUid(prefix) {
+        var p = String(prefix || 'EVT').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12) || 'EVT';
+        return p + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function _readOutbox() {
+        try {
+            var raw = global.localStorage.getItem(OUTBOX_KEY);
+            if (raw) {
+                var parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) {
+                    _memOutbox = parsed;
+                    return parsed;
+                }
+            }
+        } catch (e) {}
+        return Array.isArray(_memOutbox) ? _memOutbox.slice() : [];
+    }
+
+    function _writeOutbox(list) {
+        var trimmed = Array.isArray(list) ? list.slice(-50) : [];
+        _memOutbox = trimmed;
+        try {
+            global.localStorage.setItem(OUTBOX_KEY, JSON.stringify(trimmed));
+        } catch (e) {}
+    }
+
+    function getUatCloudOutboxCount() {
+        return _readOutbox().length;
+    }
+
+    function _enqueueOutbox(endpoint, bodyNoSecret) {
+        var copy = JSON.parse(JSON.stringify(bodyNoSecret || {}));
+        delete copy.ingest_token;
+        delete copy.kode_uji;
+        var list = _readOutbox();
+        var uid = String(copy.client_event_uid || '');
+        var exists = uid && list.some(function (it) { return it && it.body && it.body.client_event_uid === uid; });
+        if (!exists) {
+            list.push({ endpoint: String(endpoint || ''), body: copy, queued_at: Date.now() });
+            _writeOutbox(list);
+        }
+    }
+
+    function _postJsonWithRetry(url, fullBody, opts) {
+        var keep = Boolean(opts && opts.keepalive);
+        var doOnce = function () {
+            return fetch(url, {
+                method: 'POST',
+                mode: 'cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(fullBody),
+                keepalive: keep
+            }).then(function (resp) {
+                return resp.json().catch(function () { return {}; }).then(function (data) {
+                    return { status: resp.status, ok: Boolean(resp.ok && data && data.ok), data: data };
+                });
+            });
+        };
+        return doOnce().then(function (res) {
+            if (!res.ok && (res.status === 502 || res.status === 503 || res.status === 504) && !keep) {
+                return new Promise(function (resolve) { setTimeout(resolve, 1500); }).then(doOnce);
+            }
+            return res;
+        }).catch(function (err) {
+            if (keep) return { status: 0, ok: false, data: { error: err && err.message ? err.message : 'Network error' } };
+            return new Promise(function (resolve) { setTimeout(resolve, 1500); }).then(doOnce).catch(function (err2) {
+                return { status: 0, ok: false, data: { error: err2 && err2.message ? err2.message : 'Network error' } };
+            });
+        });
+    }
+
+    function sendUatCloud(cloudApiUrl, ingestToken, payload, opts) {
+        var endpoint = String(cloudApiUrl || '').trim();
+        var tok = String(ingestToken || '').trim();
+        if (!endpoint || !tok) {
+            return Promise.resolve({ ok: false, skipped: true, error: 'Endpoint atau token cloud belum tersedia.' });
+        }
+        var cleanBody = Object.assign({}, payload || {});
+        delete cleanBody.kode_uji;
+        if (!cleanBody.client_event_uid) {
+            cleanBody.client_event_uid = makeEventUid('EVT');
+        }
+        var fullBody = Object.assign({}, cleanBody, { ingest_token: tok });
+        var skipQueue = Boolean(opts && opts.skipQueue);
+
+        return _postJsonWithRetry(endpoint, fullBody, opts).then(function (res) {
+            if (res.ok) {
+                return Object.assign({ ok: true, cloudSaved: true }, res.data);
+            }
+            if (res.status === 403 || (res.data && res.data.auth_expired)) {
+                return {
+                    ok: false,
+                    authExpired: true,
+                    status: 403,
+                    error: (res.data && res.data.error) || 'Sesi/Token UAT sudah diperbarui admin. Muat ulang halaman dengan Kode Uji terbaru.'
+                };
+            }
+            if (!skipQueue && (res.status === 0 || res.status >= 500 || res.status === 429)) {
+                _enqueueOutbox(endpoint, cleanBody);
+                return { ok: false, queued: true, status: res.status, error: (res.data && res.data.error) || 'Antrean offline aktif.' };
+            }
+            return { ok: false, status: res.status, error: (res.data && res.data.error) || 'Gagal mengirim ke server cloud.' };
+        });
+    }
+
+    function flushUatCloudOutbox(cloudApiUrl, ingestToken) {
+        var list = _readOutbox();
+        if (!list.length) return Promise.resolve({ ok: true, sent: 0, remaining: 0 });
+        var endpoint = String(cloudApiUrl || '').trim();
+        var tok = String(ingestToken || '').trim();
+        if (!endpoint || !tok) {
+            return Promise.resolve({ ok: false, sent: 0, remaining: list.length });
+        }
+        var remaining = [];
+        var sent = 0;
+        var authExpired = false;
+        var chain = Promise.resolve();
+        list.forEach(function (item) {
+            chain = chain.then(function () {
+                if (authExpired) {
+                    remaining.push(item);
+                    return;
+                }
+                var targetUrl = endpoint || (item && item.endpoint) || '';
+                return sendUatCloud(targetUrl, tok, (item && item.body) || {}, { skipQueue: true }).then(function (res) {
+                    if (res && res.ok) {
+                        sent++;
+                    } else if (res && res.authExpired) {
+                        authExpired = true;
+                        remaining.push(item);
+                    } else {
+                        remaining.push(item);
+                    }
+                });
+            });
+        });
+        return chain.then(function () {
+            _writeOutbox(remaining);
+            return { ok: !authExpired, sent: sent, remaining: remaining.length, authExpired: authExpired };
+        });
+    }
+
     global.SimrsUatClient = {
         decryptEncFile: decryptEncFile,
         readSessionHandoff: readSessionHandoff,
         saveSessionHandoff: saveSessionHandoff,
         clearSessionHandoffAndRedirect: clearSessionHandoffAndRedirect,
+        makeEventUid: makeEventUid,
+        sendUatCloud: sendUatCloud,
+        flushUatCloudOutbox: flushUatCloudOutbox,
+        getUatCloudOutboxCount: getUatCloudOutboxCount,
         escapeHtml: escapeHtml,
         formatNum: formatNum,
         formatPctId: formatPctId,

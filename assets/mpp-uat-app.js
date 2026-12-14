@@ -55,8 +55,10 @@
     var MppUatApp = {
         seedPayload: null,
         state: null,
+        _memState: null,
         masterById: {},
         kodeUji: '',
+        ingestToken: '',
         isLocalOpenMode: false,
         testerName: 'Tim MPP',
         route: { page: 'dashboard', no_reg: '', tab: 'form_a', sub_label: '' },
@@ -69,11 +71,16 @@
         _terminasiPopupShown: false,
         _skipHal2ResetOnOpen: false,
         isLoggedInSession: false,
+        _checklistSyncTimer: null,
+        _pendingChecklistSend: null,
 
         boot: function () {
             var self = this;
             var handoff = global.SimrsUatClient.readSessionHandoff();
             this._bindGlobalEvents();
+            global.addEventListener('pagehide', function () {
+                self._flushPendingChecklist(true);
+            });
 
             if (handoff && handoff.kode) {
                 this.testerName = handoff.tester || 'Tim MPP';
@@ -143,6 +150,7 @@
 
         _initFromPayload: function (payload) {
             this.seedPayload = payload;
+            this.ingestToken = String((payload && payload.meta && payload.meta.api_ingest_token) || '');
             this.masterById = {};
             (payload.master_raw || []).forEach(function (m) {
                 this.masterById[Number(m.id_mpp_master)] = m;
@@ -152,7 +160,9 @@
             try {
                 var raw = global.localStorage.getItem(STORAGE_KEY);
                 if (raw) saved = JSON.parse(raw);
-            } catch (e) {}
+            } catch (e) {
+                saved = this._memState;
+            }
 
             if (saved && saved.seed_stamp === (payload.meta && payload.meta.generated_at)) {
                 this.state = saved;
@@ -218,7 +228,18 @@
                 global.SimrsUatFeedbackWidget.init({
                     openTriggerSelector: '.js-open-feedback',
                     getTesterName: function () { return self.testerName; },
-                    getKodeUji: function () { return self.kodeUji; },
+                    getKodeUji: function () { return self.isLocalOpenMode ? self.kodeUji : '-'; },
+                    getModuleId: function () { return 'mpp-v2-1'; },
+                    getAcctKey: function () {
+                        var acct = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveAccount() : null;
+                        return acct ? acct.acct_key : '';
+                    },
+                    getDisplayLabel: function () {
+                        var acct = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveAccount() : null;
+                        return acct ? acct.display_name : self.testerName;
+                    },
+                    getIngestToken: function () { return self.ingestToken || ''; },
+                    isOnlineMode: function () { return !self.isLocalOpenMode; },
                     getActiveTabLabel: function () {
                         var acct = global.MppAccountsEngine.getActiveAccount();
                         return self.route.page + (self.route.tab ? '/' + self.route.tab : '') + ' [' + (acct ? acct.profesi : '-') + ']';
@@ -252,6 +273,7 @@
         },
 
         _saveState: function () {
+            this._memState = this.state;
             try {
                 global.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
             } catch (e) {}
@@ -330,13 +352,29 @@
             var qs = String(global.location.search || '');
             if (qs.indexOf('mode=tester') !== -1) return false;
             var host = String(global.location.hostname || '');
-            return /^(localhost|127\.0\.0\.1)$/i.test(host) || qs.indexOf('admin=1') !== -1;
+            return /^(localhost|127\.0\.0\.1)$/i.test(host);
         },
 
-        _trackUatEvent: function (eventType, extra) {
+        _flushPendingChecklist: function (useKeepalive) {
+            if (this._checklistSyncTimer) {
+                clearTimeout(this._checklistSyncTimer);
+                this._checklistSyncTimer = null;
+            }
+            if (typeof this._pendingChecklistSend === 'function') {
+                var fn = this._pendingChecklistSend;
+                this._pendingChecklistSend = null;
+                return fn(Boolean(useKeepalive));
+            }
+            return Promise.resolve({ ok: true, skipped: true });
+        },
+
+        _trackUatEvent: function (eventType, extra, opts) {
             try {
+                var self = this;
+                var fbCfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
                 var acct = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveAccount() : null;
                 var roleObj = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveRoleObj() : null;
+                var layoutMode = global.MppAccountsEngine ? global.MppAccountsEngine.getEffectiveLayoutMode() : '';
                 var totalScen = (this.seedPayload && this.seedPayload.uat_scenarios) ? this.seedPayload.uat_scenarios.length : 0;
                 var passedScen = 0;
                 var checklistMap = (this.state && this.state.uat_checklist) || {};
@@ -354,28 +392,44 @@
                 } else if (evals.length && evals[0].avg_score !== undefined) {
                     avgScore = Number(evals[0].avg_score);
                 }
+                var officialDisp = (acct && acct.display_name) || this.testerName || '';
+                var clientEventUid = (global.SimrsUatClient && global.SimrsUatClient.makeEventUid)
+                    ? global.SimrsUatClient.makeEventUid('EVT')
+                    : ('EVT_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8));
+
                 var payload = {
-                    module_id: 'mpp-v2-1',
+                    client_event_uid: clientEventUid,
+                    module_id: fbCfg.moduleId || 'mpp-v2-1',
                     acct_key: (acct && acct.acct_key) || (this.state && this.state.accounts_config && this.state.accounts_config.active_acct_key) || '',
-                    display_label_uat: (acct && acct.display_name) || this.testerName || '',
-                    display_alias: (acct && acct.display_name) || this.testerName || '',
+                    display_label_uat: officialDisp,
+                    display_alias: officialDisp,
                     role_name: (roleObj && roleObj.nama_role) || '',
-                    event_type: String(eventType || 'ping'),
+                    layout_mode: layoutMode === 'topnav' ? 'Topnav Ungu' : 'Sidebar Hijau',
+                    event_type: String(eventType || 'login'),
                     checklist_done: passedScen,
-                    checklist_passed: passedScen,
                     checklist_total: totalScen,
                     eval_count: evals.length,
                     mean_score: avgScore,
-                    avg_score: avgScore,
                     signoff_label: (extra && extra.signoff_label) || (evals.length ? evals[0].signoff_label || '' : ''),
+                    kategori_fokus: (extra && extra.kategori_fokus) || '',
                     komentar_baik: (extra && extra.komentar_baik) || '',
                     komentar_kendala: (extra && extra.komentar_kendala) || '',
                     komentar_saran: (extra && extra.komentar_saran) || '',
-                    kode_uji: this.kodeUji || 'LOCAL-UAT',
                     source_env: this.isLocalOpenMode ? 'localhost' : 'online',
-                    meta: extra || {}
+                    meta: {
+                        scenario_id: (extra && extra.scenario_id) || '',
+                        status: (extra && extra.status) || ''
+                    }
                 };
-                if (!payload.acct_key) return;
+                if (payload.event_type === 'eval_submit' && extra) {
+                    payload.eval_uid = extra.eval_uid || ((global.SimrsUatClient && global.SimrsUatClient.makeEventUid) ? global.SimrsUatClient.makeEventUid('EVAL') : ('EVAL-' + Date.now()));
+                    payload.ratings = extra.ratings || {};
+                    payload.pct_score = extra.pct_score || 0;
+                    payload.readiness_label = extra.readiness_label || '';
+                    payload.signoff_decision = extra.signoff_decision || 'APPROVED';
+                    payload.checklist_snapshot = extra.checklist_snapshot || checklistMap || {};
+                }
+                if (!payload.acct_key) return Promise.resolve({ ok: false, skipped: true });
 
                 var host = String(global.location.hostname || '');
                 if (/^(localhost|127\.0\.0\.1)$/i.test(host)) {
@@ -387,16 +441,44 @@
                     }).catch(function () {});
                 }
 
-                var cfg = global.SIMRS_UAT_FEEDBACK_CONFIG || {};
-                if (cfg.appsScriptUrl && !this.isLocalOpenMode) {
-                    fetch(cfg.appsScriptUrl, {
+                if (!this.isLocalOpenMode && fbCfg.cloudApiUrl && this.ingestToken && global.SimrsUatClient && global.SimrsUatClient.sendUatCloud) {
+                    var sendCloudNow = function (useKeep) {
+                        var act = payload.event_type === 'eval_submit' ? 'eval_submit' : 'track_event';
+                        return global.SimrsUatClient.sendUatCloud(
+                            fbCfg.cloudApiUrl,
+                            self.ingestToken,
+                            Object.assign({ action: act }, payload),
+                            { keepalive: Boolean(useKeep) }
+                        );
+                    };
+                    if (payload.event_type === 'checklist_update' && !(opts && opts.immediate)) {
+                        if (this._checklistSyncTimer) clearTimeout(this._checklistSyncTimer);
+                        this._pendingChecklistSend = sendCloudNow;
+                        this._checklistSyncTimer = setTimeout(function () {
+                            self._flushPendingChecklist(false);
+                        }, 1200);
+                        return Promise.resolve({ ok: true, debounced: true });
+                    }
+                    if (payload.event_type === 'eval_submit') {
+                        return this._flushPendingChecklist(false).then(function () {
+                            return sendCloudNow(false);
+                        });
+                    }
+                    return sendCloudNow(Boolean(opts && opts.keepalive));
+                }
+
+                if (!this.isLocalOpenMode && !fbCfg.cloudApiUrl && fbCfg.appsScriptUrl) {
+                    fetch(fbCfg.appsScriptUrl, {
                         method: 'POST',
                         mode: 'no-cors',
                         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
                         body: JSON.stringify(Object.assign({ type: 'uat_participation' }, payload))
                     }).catch(function () {});
                 }
-            } catch (e) {}
+                return Promise.resolve({ ok: true, localOnly: true });
+            } catch (e) {
+                return Promise.resolve({ ok: false, error: e && e.message ? e.message : 'Track error' });
+            }
         },
 
         loginAsAccount: function (acctKey) {
@@ -409,6 +491,10 @@
             }
             global.MppAccountsEngine.selectAccount(acctKey);
             this._trackUatEvent('login', { acct_key: acctKey });
+            var fbCfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
+            if (!this.isLocalOpenMode && fbCfg.cloudApiUrl && this.ingestToken && global.SimrsUatClient && global.SimrsUatClient.flushUatCloudOutbox) {
+                global.SimrsUatClient.flushUatCloudOutbox(fbCfg.cloudApiUrl, this.ingestToken);
+            }
             $('#loginScreen').hide();
             $('#appShellWrap').show();
             global.scrollTo(0, 0);
@@ -500,10 +586,18 @@
 
             if (this.route.page === 'uat_evaluation') {
                 if (global.SimrsUatEvaluationForm) {
+                    var fbCfgRef = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
                     global.SimrsUatEvaluationForm.renderPage($('#simrsMainContent'), {
                         getTesterName: function () { return self.testerName; },
-                        getKodeUji: function () { return self.kodeUji; },
+                        getKodeUji: function () { return self.isLocalOpenMode ? self.kodeUji : '-'; },
                         getModuleName: function () { return 'SIMRS Modul MPP v2.1'; },
+                        isOnlineMode: function () { return !self.isLocalOpenMode; },
+                        onRetryOutbox: function () {
+                            if (global.SimrsUatClient && global.SimrsUatClient.flushUatCloudOutbox) {
+                                return global.SimrsUatClient.flushUatCloudOutbox(fbCfgRef.cloudApiUrl, self.ingestToken);
+                            }
+                            return Promise.resolve({ ok: false, sent: 0, remaining: 0 });
+                        },
                         getAccountSummary: function () {
                             return {
                                 acctKey: acct ? acct.acct_key : '',
@@ -551,14 +645,7 @@
                                 isAdminAllowed: isAdmin
                             });
                             self._refreshTooltips();
-                            self._trackUatEvent('eval_submit', {
-                                mean_score: rec.mean_score,
-                                signoff_label: rec.signoff_label || '',
-                                komentar_baik: rec.komentar_baik || '',
-                                komentar_kendala: rec.komentar_kendala || '',
-                                komentar_saran: rec.komentar_saran || '',
-                                tester_name: rec.tester || ''
-                            });
+                            return self._trackUatEvent('eval_submit', rec);
                         }
                     });
                 }
