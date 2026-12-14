@@ -532,6 +532,7 @@
                                 checklistBadge: pNow + '/' + totalScen,
                                 isAdminAllowed: isAdmin
                             });
+                            self._refreshTooltips();
                             self._trackUatEvent('checklist_update', { scenario_id: id, status: status });
                         },
                         getEvaluations: function () { return self.state.uat_evaluations || []; },
@@ -549,6 +550,7 @@
                                 checklistBadge: pNow + '/' + totalScen,
                                 isAdminAllowed: isAdmin
                             });
+                            self._refreshTooltips();
                             self._trackUatEvent('eval_submit', {
                                 mean_score: rec.mean_score,
                                 signoff_label: rec.signoff_label || '',
@@ -560,6 +562,7 @@
                         }
                     });
                 }
+                this._refreshTooltips();
                 global.scrollTo(0, 0);
                 return;
             }
@@ -570,17 +573,20 @@
                     mppAktifCount: aktifCnt,
                     unreadOperanBanner: this._buildUnreadOperanBanner()
                 }));
+                this._refreshTooltips();
                 global.scrollTo(0, 0);
                 return;
             }
 
             if (this.route.page === 'role_context') {
                 $('#simrsMainContent').html(global.MppAccountsEngine.renderRoleContextPage(this.route.sub_label));
+                this._refreshTooltips();
                 return;
             }
 
             if (!global.MppAccountsEngine.hasMppAccess()) {
                 $('#simrsMainContent').html(global.MppAccountsEngine.renderForbidden403Page());
+                this._refreshTooltips();
                 return;
             }
 
