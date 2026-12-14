@@ -68,6 +68,49 @@
         return Promise.reject(new Error('Browser tidak mendukung dekompresi GZIP.'));
     }
 
+    function computeSessionCodeHash(kodeUji) {
+        if (!global.crypto || !global.crypto.subtle) {
+            return Promise.reject(new Error('Web Crypto API tidak tersedia.'));
+        }
+        var normKode = String(kodeUji || '').trim().toUpperCase();
+        var bytes = new TextEncoder().encode('SIMRS-UAT-SES-V1|' + normKode);
+        return global.crypto.subtle.digest('SHA-256', bytes).then(function (buf) {
+            return Array.prototype.map.call(new Uint8Array(buf), function (x) {
+                return ('00' + x.toString(16)).slice(-2);
+            }).join('');
+        });
+    }
+
+    function decryptWrappedBundle(bundleObj, sessionCode) {
+        if (!global.crypto || !global.crypto.subtle) {
+            return Promise.reject(new Error('Web Crypto API tidak tersedia.'));
+        }
+        if (!bundleObj || !bundleObj.salt || !bundleObj.iv || !bundleObj.ct) {
+            return Promise.reject(new Error('Paket sesi UAT tidak lengkap.'));
+        }
+        var normKode = String(sessionCode || '').trim().toUpperCase();
+        var saltBytes = b64ToBytes(bundleObj.salt);
+        var ivBytes = b64ToBytes(bundleObj.iv);
+        var ctBytes = b64ToBytes(bundleObj.ct);
+        var iterations = Number(bundleObj.iter || 150000);
+        return global.crypto.subtle.importKey('raw', new TextEncoder().encode(normKode), { name: 'PBKDF2' }, false, ['deriveKey'])
+            .then(function (bk) {
+                return global.crypto.subtle.deriveKey(
+                    { name: 'PBKDF2', salt: saltBytes, iterations: iterations, hash: 'SHA-256' },
+                    bk,
+                    { name: 'AES-GCM', length: 256 },
+                    false,
+                    ['decrypt']
+                );
+            })
+            .then(function (aesKey) {
+                return global.crypto.subtle.decrypt({ name: 'AES-GCM', iv: ivBytes }, aesKey, ctBytes);
+            })
+            .then(function (plainBuf) {
+                return JSON.parse(new TextDecoder('utf-8').decode(plainBuf));
+            });
+    }
+
     function decryptEncFile(relPath, kodeUji) {
         if (!global.crypto || !global.crypto.subtle) {
             return Promise.reject(new Error('Web Crypto API tidak tersedia (pastikan membuka lewat HTTPS atau localhost).'));
@@ -420,7 +463,12 @@
         var uid = String(copy.client_event_uid || '');
         var exists = uid && list.some(function (it) { return it && it.body && it.body.client_event_uid === uid; });
         if (!exists) {
-            list.push({ endpoint: String(endpoint || ''), body: copy, queued_at: Date.now() });
+            list.push({
+                endpoint: String(endpoint || ''),
+                session_id: String(copy.session_id || ''),
+                body: copy,
+                queued_at: Date.now()
+            });
             _writeOutbox(list);
         }
     }
@@ -487,7 +535,7 @@
         });
     }
 
-    function flushUatCloudOutbox(cloudApiUrl, ingestToken) {
+    function flushUatCloudOutbox(cloudApiUrl, ingestToken, currentSessionId) {
         var list = _readOutbox();
         if (!list.length) return Promise.resolve({ ok: true, sent: 0, remaining: 0 });
         var endpoint = String(cloudApiUrl || '').trim();
@@ -495,12 +543,19 @@
         if (!endpoint || !tok) {
             return Promise.resolve({ ok: false, sent: 0, remaining: list.length });
         }
+        var curSes = String(currentSessionId || '');
         var remaining = [];
         var sent = 0;
         var authExpired = false;
         var chain = Promise.resolve();
         list.forEach(function (item) {
             chain = chain.then(function () {
+                var itemSes = String((item && (item.session_id || (item.body && item.body.session_id))) || '');
+                if (itemSes !== curSes) {
+                    // Jangan kirim item sesi lain dengan token sesi aktif saat ini (mencegah 403 salah sesi)
+                    remaining.push(item);
+                    return;
+                }
                 if (authExpired) {
                     remaining.push(item);
                     return;
@@ -526,6 +581,8 @@
 
     global.SimrsUatClient = {
         decryptEncFile: decryptEncFile,
+        computeSessionCodeHash: computeSessionCodeHash,
+        decryptWrappedBundle: decryptWrappedBundle,
         readSessionHandoff: readSessionHandoff,
         saveSessionHandoff: saveSessionHandoff,
         clearSessionHandoffAndRedirect: clearSessionHandoffAndRedirect,

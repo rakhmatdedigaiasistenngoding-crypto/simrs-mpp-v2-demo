@@ -59,6 +59,12 @@
         masterById: {},
         kodeUji: '',
         ingestToken: '',
+        _sessionIngestToken: '',
+        activeSessionId: '',
+        activeSessionTitle: '',
+        activeSessionMeta: null,
+        allowedAcctKeys: null,
+        allowedAccountsMeta: null,
         isLocalOpenMode: false,
         testerName: 'Tim MPP',
         route: { page: 'dashboard', no_reg: '', tab: 'form_a', sub_label: '' },
@@ -113,6 +119,98 @@
                 });
         },
 
+        _getStorageKey: function () {
+            return this.activeSessionId ? (STORAGE_KEY + '_' + this.activeSessionId) : STORAGE_KEY;
+        },
+
+        _clearSessionContext: function () {
+            this.activeSessionId = '';
+            this.activeSessionTitle = '';
+            this.activeSessionMeta = null;
+            this.allowedAcctKeys = null;
+            this.allowedAccountsMeta = null;
+            this._sessionIngestToken = '';
+        },
+
+        _synthesizeAccountFromCatalogMeta: function (meta, roleCatalog) {
+            var ak = String((meta && meta.acct_key) || '');
+            var mNum = ak.match(/(\d+)$/);
+            var simPegId = mNum ? (5000 + Number(mNum[1])) : 5999;
+            var isDok = Boolean(meta && meta.is_dokter);
+            var isDev = Boolean(meta && meta.is_developer);
+            var mppCatalogRole = (roleCatalog || []).find(function (r) {
+                return String(r.nama_role || '').toUpperCase().indexOf('MANAJEMEN PELAYANAN PASIEN') !== -1;
+            });
+            var mppMenus = mppCatalogRole && Array.isArray(mppCatalogRole.menus) ? JSON.parse(JSON.stringify(mppCatalogRole.menus)) : [];
+            var roles = [{
+                id_role: mppCatalogRole ? Number(mppCatalogRole.id_role || 99) : 99,
+                nama_role: mppCatalogRole ? mppCatalogRole.nama_role : 'MANAJEMEN PELAYANAN PASIEN V2.1',
+                layout_type: isDok ? 'topnav' : 'sidebar',
+                dashboard_url: isDok ? 'dokter_dashboard' : 'dashboard',
+                menus: mppMenus
+            }];
+            if (isDok && meta && meta.role_utama && String(meta.role_utama).toUpperCase().indexOf('MANAJEMEN PELAYANAN') === -1) {
+                roles.unshift({
+                    id_role: 88,
+                    nama_role: meta.role_utama,
+                    layout_type: 'topnav',
+                    dashboard_url: 'dokter_dashboard',
+                    menus: []
+                });
+            }
+            var defRole = isDok ? (meta.role_utama || 'Dokter IGD [Jiwa]') : roles[0].nama_role;
+            var disp = (meta && meta.display_label_uat) || ak;
+            var initStr = (meta && meta.initials_label) || disp.split('—')[0].trim() || ak;
+            return {
+                acct_key: ak,
+                id_pegawai_sim: simPegId,
+                demo_username: 'uat_' + ak,
+                initials: initStr,
+                display_name: disp,
+                nick_name: initStr,
+                profesi: (meta && meta.profesi) || '-',
+                profesi_badge: (meta && meta.profesi) || 'Penguji UAT',
+                unit_tugas_label: (meta && meta.unit_summary) || '-',
+                jabatan: (meta && meta.jabatan) || '-',
+                jk: 'L',
+                is_dokter: isDok ? 1 : 0,
+                is_developer: isDev ? 1 : 0,
+                is_permanent: true,
+                is_multi_role: roles.length > 1,
+                role_utama: (meta && meta.role_utama) || '',
+                default_active_role: defRole,
+                default_layout_mode: isDok ? 'topnav' : 'sidebar',
+                default_skin: isDok ? 'skin-purple' : 'skin-green',
+                default_landing_page: isDok ? 'dokter_dashboard' : 'dashboard',
+                avatar: isDok ? 'assets/dokter.jpg' : 'assets/admin.jpg',
+                dokter_units: isDok ? [{ id_unit: 3, nama_unit: 'IGD', id_ruangan: 0, nama_ruangan: 'IGD' }] : [],
+                roles: roles,
+                is_custom: false,
+                is_catalog_synthesized: true
+            };
+        },
+
+        _applySessionAccountsFilter: function (baseAccounts, roleCatalog) {
+            if (!Array.isArray(this.allowedAcctKeys) || !this.allowedAcctKeys.length) {
+                return baseAccounts;
+            }
+            var baseMap = {};
+            (baseAccounts || []).forEach(function (a) {
+                if (a && a.acct_key) baseMap[a.acct_key] = a;
+            });
+            var metaMap = this.allowedAccountsMeta || {};
+            var out = [];
+            for (var i = 0; i < this.allowedAcctKeys.length; i++) {
+                var ak = this.allowedAcctKeys[i];
+                if (baseMap[ak]) {
+                    out.push(baseMap[ak]);
+                } else if (metaMap[ak]) {
+                    out.push(this._synthesizeAccountFromCatalogMeta(metaMap[ak], roleCatalog));
+                }
+            }
+            return out.length ? out : baseAccounts;
+        },
+
         unlockWithKode: function (kode, tester, isAutoSso) {
             var self = this;
             var normKode = String(kode || '').trim().toUpperCase();
@@ -121,8 +219,63 @@
             $err.hide();
             if (!normKode) return;
 
+            var fbCfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
+            var cloudUrl = String(fbCfg.cloudApiUrl || '').trim();
+            var moduleId = String(fbCfg.moduleId || 'mpp-v2-1').trim();
+
             $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Membuka Simulasi...');
-            global.SimrsUatClient.decryptEncFile('data/mpp_demo.enc', normKode)
+
+            var resolveDatasetPromise;
+            if (cloudUrl) {
+                resolveDatasetPromise = fetch(cloudUrl, {
+                    method: 'POST',
+                    mode: 'cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'unlock_session',
+                        module_id: moduleId,
+                        session_code: normKode
+                    })
+                }).then(function (resp) {
+                    return resp.json().catch(function () { return {}; }).then(function (data) {
+                        return { status: resp.status, ok: Boolean(resp.ok && data && data.ok), data: data };
+                    });
+                }).then(function (res) {
+                    if (res.ok && res.data && res.data.wrapped_bundle) {
+                        return global.SimrsUatClient.decryptWrappedBundle(res.data.wrapped_bundle, normKode).then(function (bundle) {
+                            self.activeSessionId = String(bundle.session_id || res.data.session_id || '');
+                            self.activeSessionTitle = String(bundle.title || res.data.title || '');
+                            self.activeSessionMeta = {
+                                schedule_start_wib: res.data.schedule_start_wib || bundle.schedule_start_wib || '',
+                                schedule_end_wib: res.data.schedule_end_wib || bundle.schedule_end_wib || ''
+                            };
+                            self.allowedAcctKeys = Array.isArray(bundle.allowed_acct_keys) ? bundle.allowed_acct_keys : null;
+                            self.allowedAccountsMeta = (bundle.allowed_accounts_meta && typeof bundle.allowed_accounts_meta === 'object') ? bundle.allowed_accounts_meta : null;
+                            self._sessionIngestToken = String(bundle.ingest_token || '');
+                            var masterKey = String(bundle.dataset_key || '').trim();
+                            if (!masterKey) throw new Error('Kunci dataset pada paket sesi kosong.');
+                            return global.SimrsUatClient.decryptEncFile('data/mpp_demo.enc', masterKey);
+                        });
+                    }
+                    if (res.status === 403 || res.status === 429) {
+                        // STOP-GATE: Jadwal belum mulai / sudah lewat / dicabut / rate-limited -> JANGAN fallback ke offline
+                        var strictErr = new Error((res.data && res.data.error) || 'Akses Kode Uji ditolak oleh server (HTTP ' + res.status + ').');
+                        strictErr.noFallback = true;
+                        throw strictErr;
+                    }
+                    self._clearSessionContext();
+                    return global.SimrsUatClient.decryptEncFile('data/mpp_demo.enc', normKode);
+                }, function () {
+                    // Network error (offline): fallback ke dekripsi kode master offline
+                    self._clearSessionContext();
+                    return global.SimrsUatClient.decryptEncFile('data/mpp_demo.enc', normKode);
+                });
+            } else {
+                self._clearSessionContext();
+                resolveDatasetPromise = global.SimrsUatClient.decryptEncFile('data/mpp_demo.enc', normKode);
+            }
+
+            resolveDatasetPromise
                 .then(function (payload) {
                     self.isLocalOpenMode = false;
                     self.kodeUji = normKode;
@@ -150,15 +303,16 @@
 
         _initFromPayload: function (payload) {
             this.seedPayload = payload;
-            this.ingestToken = String((payload && payload.meta && payload.meta.api_ingest_token) || '');
+            this.ingestToken = this._sessionIngestToken || String((payload && payload.meta && payload.meta.api_ingest_token) || '');
             this.masterById = {};
             (payload.master_raw || []).forEach(function (m) {
                 this.masterById[Number(m.id_mpp_master)] = m;
             }, this);
 
+            var storageKey = this._getStorageKey();
             var saved = null;
             try {
-                var raw = global.localStorage.getItem(STORAGE_KEY);
+                var raw = global.localStorage.getItem(storageKey);
                 if (raw) saved = JSON.parse(raw);
             } catch (e) {
                 saved = this._memState;
@@ -166,6 +320,12 @@
 
             if (saved && saved.seed_stamp === (payload.meta && payload.meta.generated_at)) {
                 this.state = saved;
+                if (this.state.accounts_config) {
+                    this.state.accounts_config.accounts = this._applySessionAccountsFilter(
+                        payload.accounts || this.state.accounts_config.accounts || [],
+                        this.state.accounts_config.role_catalog || payload.role_menu_catalog || []
+                    );
+                }
             } else {
                 this.state = this._buildFreshState(payload);
                 this._saveState();
@@ -250,6 +410,10 @@
         },
 
         _buildFreshState: function (payload) {
+            var roleCat = JSON.parse(JSON.stringify(payload.role_menu_catalog || []));
+            var baseAccts = JSON.parse(JSON.stringify(payload.accounts || []));
+            var accts = this._applySessionAccountsFilter(baseAccts, roleCat);
+            var firstA = accts[0] || null;
             return {
                 seed_stamp: (payload.meta && payload.meta.generated_at) || String(Date.now()),
                 patients_mpp: JSON.parse(JSON.stringify(payload.patients_mpp || [])),
@@ -260,10 +424,10 @@
                 operan_list: JSON.parse(JSON.stringify(payload.operan_list || [])),
                 ai_patterns: JSON.parse(JSON.stringify(payload.ai_patterns || [])),
                 accounts_config: {
-                    accounts: JSON.parse(JSON.stringify(payload.accounts || [])),
-                    role_catalog: JSON.parse(JSON.stringify(payload.role_menu_catalog || [])),
-                    active_acct_key: (payload.accounts && payload.accounts[0]) ? payload.accounts[0].acct_key : '',
-                    active_role_name: (payload.accounts && payload.accounts[0]) ? (payload.accounts[0].default_active_role || 'Dokter IGD [Jiwa]') : 'MANAJEMEN PELAYANAN PASIEN V2.1'
+                    accounts: accts,
+                    role_catalog: roleCat,
+                    active_acct_key: firstA ? firstA.acct_key : '',
+                    active_role_name: firstA ? (firstA.default_active_role || 'MANAJEMEN PELAYANAN PASIEN V2.1') : 'MANAJEMEN PELAYANAN PASIEN V2.1'
                 },
                 session_logged_in: false,
                 uat_evaluations: [],
@@ -275,7 +439,7 @@
         _saveState: function () {
             this._memState = this.state;
             try {
-                global.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+                global.localStorage.setItem(this._getStorageKey(), JSON.stringify(this.state));
             } catch (e) {}
         },
 
@@ -400,6 +564,7 @@
                 var payload = {
                     client_event_uid: clientEventUid,
                     module_id: fbCfg.moduleId || 'mpp-v2-1',
+                    session_id: this.activeSessionId || '',
                     acct_key: (acct && acct.acct_key) || (this.state && this.state.accounts_config && this.state.accounts_config.active_acct_key) || '',
                     display_label_uat: officialDisp,
                     display_alias: officialDisp,
@@ -493,7 +658,7 @@
             this._trackUatEvent('login', { acct_key: acctKey });
             var fbCfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
             if (!this.isLocalOpenMode && fbCfg.cloudApiUrl && this.ingestToken && global.SimrsUatClient && global.SimrsUatClient.flushUatCloudOutbox) {
-                global.SimrsUatClient.flushUatCloudOutbox(fbCfg.cloudApiUrl, this.ingestToken);
+                global.SimrsUatClient.flushUatCloudOutbox(fbCfg.cloudApiUrl, this.ingestToken, this.activeSessionId || '');
             }
             $('#loginScreen').hide();
             $('#appShellWrap').show();
