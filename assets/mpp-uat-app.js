@@ -345,21 +345,32 @@
                 });
                 var evals = (this.state && this.state.uat_evaluations) || [];
                 var avgScore = null;
-                if (extra && extra.avg_score !== undefined) {
+                if (extra && extra.mean_score !== undefined) {
+                    avgScore = Number(extra.mean_score);
+                } else if (extra && extra.avg_score !== undefined) {
                     avgScore = Number(extra.avg_score);
+                } else if (evals.length && evals[0].mean_score !== undefined) {
+                    avgScore = Number(evals[0].mean_score);
                 } else if (evals.length && evals[0].avg_score !== undefined) {
                     avgScore = Number(evals[0].avg_score);
                 }
                 var payload = {
                     module_id: 'mpp-v2-1',
                     acct_key: (acct && acct.acct_key) || (this.state && this.state.accounts_config && this.state.accounts_config.active_acct_key) || '',
+                    display_label_uat: (acct && acct.display_name) || this.testerName || '',
                     display_alias: (acct && acct.display_name) || this.testerName || '',
                     role_name: (roleObj && roleObj.nama_role) || '',
                     event_type: String(eventType || 'ping'),
+                    checklist_done: passedScen,
                     checklist_passed: passedScen,
                     checklist_total: totalScen,
                     eval_count: evals.length,
+                    mean_score: avgScore,
                     avg_score: avgScore,
+                    signoff_label: (extra && extra.signoff_label) || (evals.length ? evals[0].signoff_label || '' : ''),
+                    komentar_baik: (extra && extra.komentar_baik) || '',
+                    komentar_kendala: (extra && extra.komentar_kendala) || '',
+                    komentar_saran: (extra && extra.komentar_saran) || '',
                     kode_uji: this.kodeUji || 'LOCAL-UAT',
                     source_env: this.isLocalOpenMode ? 'localhost' : 'online',
                     meta: extra || {}
@@ -538,7 +549,14 @@
                                 checklistBadge: pNow + '/' + totalScen,
                                 isAdminAllowed: isAdmin
                             });
-                            self._trackUatEvent('eval_submit', { avg_score: rec.avg_score, tester_name: rec.tester_name });
+                            self._trackUatEvent('eval_submit', {
+                                mean_score: rec.mean_score,
+                                signoff_label: rec.signoff_label || '',
+                                komentar_baik: rec.komentar_baik || '',
+                                komentar_kendala: rec.komentar_kendala || '',
+                                komentar_saran: rec.komentar_saran || '',
+                                tester_name: rec.tester || ''
+                            });
                         }
                     });
                 }
