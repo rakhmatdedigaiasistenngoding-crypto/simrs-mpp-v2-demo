@@ -294,56 +294,6 @@ mark.lab-search-hl { background: #fef08a; color: #0f172a; padding: 0 2px; border
 .acct-card.acct-perawat { border-left-color: #00c0ef; }
 .acct-card.acct-dev { border-left-color: #f39c12; }
 
-/* Halaman Login SIMRS Jasmine */
-.simrs-login-wrap {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 20px;
-    background: linear-gradient(135deg, #064e3b 0%, #0f172a 55%, #3b0764 100%);
-}
-.simrs-login-card {
-    background: #ffffff;
-    border-radius: 10px;
-    width: 100%;
-    max-width: 860px;
-    box-shadow: 0 22px 50px rgba(15, 23, 42, 0.5);
-    overflow: hidden;
-    display: flex;
-    flex-wrap: wrap;
-}
-.simrs-login-brand {
-    flex: 0 0 38%;
-    min-width: 260px;
-    background: linear-gradient(160deg, #00a65a 0%, #047857 100%);
-    color: #ffffff;
-    padding: 28px 22px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-}
-.simrs-login-form {
-    flex: 1 1 62%;
-    min-width: 300px;
-    padding: 26px 28px;
-}
-.login-acct-preview {
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-left: 4px solid #00a65a;
-    border-radius: 6px;
-    padding: 12px 14px;
-    font-size: 12.5px;
-    line-height: 1.5;
-}
-.login-acct-preview.is-dokter {
-    border-left-color: #605ca8;
-    background: #faf5ff;
-}
-
 /* Operan Lintas Login Highlight */
 .operan-unread-card {
     border-left: 4px solid #dc2626 !important;

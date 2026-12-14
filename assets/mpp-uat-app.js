@@ -90,11 +90,10 @@
                     self.isLocalOpenMode = true;
                     self.kodeUji = 'LOCAL-UAT';
                     self._initFromPayload(payload);
-                    $('#gateScreen').hide();
+                    $('#loginScreen').hide();
                     if (self.state.session_logged_in) {
                         var activeA = global.MppAccountsEngine.getActiveAccount();
                         if (activeA) self.testerName = activeA.display_name;
-                        $('#loginScreen').hide();
                         $('#appShellWrap').show();
                         self.renderAll();
                     } else {
@@ -104,28 +103,31 @@
                     }
                 })
                 .catch(function () {
-                    $('#gateScreen').show();
-                    $('#loginScreen').hide();
                     $('#appShellWrap').hide();
+                    $('#loginScreen').show();
+                    $('#loginAccountWrap').hide();
+                    $('#gateKodeWrap').show();
+                    $('#gateKodeInput').prop('required', true);
                 });
         },
 
         unlockWithKode: function (kode, tester, isAutoSso) {
             var self = this;
             var normKode = String(kode || '').trim().toUpperCase();
-            var $btn = $('#btnGateUnlock');
+            var $btn = $('#btnSimLogin');
             var $err = $('#gateError');
             $err.hide();
             if (!normKode) return;
 
-            $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Membuka Enkripsi Dataset...');
+            $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Membuka Simulasi...');
             global.SimrsUatClient.decryptEncFile('data/mpp_demo.enc', normKode)
                 .then(function (payload) {
+                    self.isLocalOpenMode = false;
                     self.kodeUji = normKode;
-                    self.testerName = $.trim(tester) || 'Penguji RSJ';
+                    self.testerName = $.trim(tester) || 'Tim MPP';
                     global.SimrsUatClient.saveSessionHandoff(normKode, self.testerName);
                     self._initFromPayload(payload);
-                    $('#gateScreen').hide();
+                    $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
                     if (self.state.session_logged_in) {
                         $('#loginScreen').hide();
                         $('#appShellWrap').show();
@@ -137,11 +139,13 @@
                     }
                 })
                 .catch(function (err) {
-                    $btn.prop('disabled', false).html('<i class="fa fa-unlock-alt"></i> Buka Simulasi UAT MPP v2.1');
+                    $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
                     if (isAutoSso) {
-                        $('#gateScreen').show();
-                        $('#loginScreen').hide();
                         $('#appShellWrap').hide();
+                        $('#loginScreen').show();
+                        $('#loginAccountWrap').hide();
+                        $('#gateKodeWrap').show();
+                        $('#gateKodeInput').prop('required', true);
                     }
                     $err.text((err && err.message) ? err.message : 'Kode Uji tidak valid atau gagal mendekripsi dataset.').show();
                 });
@@ -304,13 +308,11 @@
             var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
             var $sel = $('#loginAccountSelect');
             if (!$sel.length) return;
-            if (this.isLocalOpenMode) {
-                $('#loginTesterBadge').text('Mode Lokal (Tanpa Kode Uji)');
-                $('#wrapBackToGate').hide();
-            } else {
-                $('#loginTesterBadge').text(this.testerName || 'Tim MPP');
-                $('#wrapBackToGate').show();
-            }
+
+            $('#gateKodeWrap').hide();
+            $('#gateKodeInput').prop('required', false);
+            $('#gateError').hide();
+            $('#loginAccountWrap').show();
 
             var dokterOpts = [];
             var nonDokterOpts = [];
@@ -332,58 +334,13 @@
             if (activeKey && $sel.find('option[value="' + activeKey + '"]').length) {
                 $sel.val(activeKey);
             }
-            this._renderLoginAccountPreview($sel.val());
-        },
-
-        _renderLoginAccountPreview: function (acctKey) {
-            var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
-            var acct = accts.find(function (a) { return a.acct_key === acctKey; }) || accts[0];
-            var $prev = $('#loginAccountPreview');
-            if (!acct || !$prev.length) return;
-
-            var isDok = !!acct.is_dokter;
-            $prev.toggleClass('is-dokter', isDok);
-            var layoutLbl = isDok ? 'Topnav Ungu (Permanen Dokter)' : 'Sidebar Hijau (Permanen Non-Dokter)';
-            var landingLbl = isDok ? 'Dashboard Dokter (akses MPP dari Topnav)' : 'Langsung ke Dashboard MPP v2.1';
-            var rolesHtml = (acct.roles || []).map(function (r) {
-                var isMpp = String(r.nama_role).toUpperCase().indexOf('MANAJEMEN PELAYANAN PASIEN') !== -1;
-                return '<span class="label ' + (isMpp ? 'label-success' : 'label-default') + '" style="display:inline-block; margin:2px 3px 0 0;">' + esc(r.nama_role) + '</span>';
-            }).join('');
-
-            var unitSummary = '';
-            if (isDok) {
-                var uNames = (acct.dokter_units || []).map(function (u) { return u.nama_unit; });
-                unitSummary = 'Unit Topnav: ' + (uNames.length ? uNames.join(', ') : 'IGD');
-            } else {
-                var mNames = [];
-                (acct.roles || []).forEach(function (r) {
-                    (r.menus || []).forEach(function (m) {
-                        var nm = String(m.nama_menu || '');
-                        if (nm && mNames.indexOf(nm) === -1 && nm.toUpperCase().indexOf('MANAJEMEN PELAYANAN PASIEN') === -1) mNames.push(nm);
-                    });
-                });
-                unitSummary = 'Menu DB Asli: ' + (mNames.length ? mNames.slice(0, 6).join(', ') + (mNames.length > 6 ? ', ...' : '') : 'Dashboard Unit');
-            }
-
-            var unreadCount = this._getUnreadOperanForAccountKey(acct.acct_key).length;
-            $prev.html(
-                '<div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">'
-                + '  <img src="' + esc(acct.avatar || 'assets/admin.jpg') + '" style="width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid #cbd5e1;">'
-                + '  <div style="flex:1;"><div style="font-weight:700; color:#0f172a; font-size:13.5px;">' + esc(acct.display_name) + '</div>'
-                + '  <div style="font-size:11.5px; color:#475569;">Layout: <strong>' + esc(layoutLbl) + '</strong></div></div>'
-                + (unreadCount > 0 ? '<span class="label label-danger"><i class="fa fa-bell"></i> ' + unreadCount + ' Operan Masuk</span>' : '')
-                + '</div>'
-                + '<div style="margin-bottom:5px;"><strong>Halaman Awal Login:</strong> ' + esc(landingLbl) + '</div>'
-                + '<div style="margin-bottom:5px;"><strong>' + esc(unitSummary) + '</strong></div>'
-                + '<div><small class="text-muted">Role Terdaftar:</small> ' + rolesHtml + '</div>'
-            );
         },
 
         loginAsAccount: function (acctKey) {
             this.state.session_logged_in = true;
             var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
             var found = accts.find(function (a) { return a.acct_key === acctKey; });
-            if (this.isLocalOpenMode && found) {
+            if (found) {
                 this.testerName = found.display_name;
             }
             global.MppAccountsEngine.selectAccount(acctKey);
@@ -2447,27 +2404,15 @@
                 $(this).find('i').toggleClass('fa-eye fa-eye-slash');
             });
 
-            $('#formGateUnlock').on('submit', function (e) {
-                e.preventDefault();
-                self.unlockWithKode($('#gateKodeInput').val(), $('#gateTesterName').val(), false);
-            });
-
-            $(document).on('change', '#loginAccountSelect', function () {
-                self._renderLoginAccountPreview($(this).val());
-            });
             $('#formSimrsLogin').on('submit', function (e) {
                 e.preventDefault();
+                if ($('#gateKodeWrap').is(':visible')) {
+                    self.unlockWithKode($('#gateKodeInput').val(), 'Tim MPP', false);
+                    return;
+                }
                 var acctKey = $('#loginAccountSelect').val();
                 if (!acctKey) return;
                 self.loginAsAccount(acctKey);
-            });
-            $(document).on('click', '.js-back-to-gate', function (e) {
-                e.preventDefault();
-                global.SimrsUatClient.clearSessionHandoffAndRedirect(function () {
-                    $('#loginScreen').hide();
-                    $('#appShellWrap').hide();
-                    $('#gateScreen').show();
-                });
             });
             $(document).on('click', '.js-sim-logout', function (e) {
                 e.preventDefault();
@@ -2561,8 +2506,10 @@
                     self.state.session_logged_in = false;
                     self._saveState();
                     $('#appShellWrap').hide();
-                    $('#loginScreen').hide();
-                    $('#gateScreen').show();
+                    $('#loginScreen').show();
+                    $('#loginAccountWrap').hide();
+                    $('#gateKodeWrap').show();
+                    $('#gateKodeInput').prop('required', true);
                 });
             });
 

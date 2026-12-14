@@ -10,14 +10,14 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/admin-lte/2.4.18/css/AdminLTE.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/admin-lte/2.4.18/css/skins/_all-skins.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/datatables/1.10.21/css/dataTables.bootstrap.min.css">
-    <link rel="stylesheet" href="assets/mpp-styles.css?v=2026121401">
+    <link rel="stylesheet" href="assets/mpp-styles.css?v=2026121402">
 </head>
 <body class="hold-transition skin-purple layout-topnav-mode">
 
 <!-- ===================================================================== -->
-<!-- LAYAR GERBANG KODE UJI (UNLOCK AES-256-GCM)                           -->
+<!-- KARTU LOGIN RINGKAS PETUGAS MPP (1 DROPDOWN TANPA PIN DI MODE LOKAL)  -->
 <!-- ===================================================================== -->
-<div id="gateScreen" class="demo-gate-wrap" style="display:none;">
+<div id="loginScreen" class="demo-gate-wrap" style="display:none;">
     <div class="demo-gate-card">
         <div class="demo-gate-header">
             <h3><i class="fa fa-stethoscope" style="color:#a78bfa;"></i> Simulasi UAT Modul MPP v2.1</h3>
@@ -26,74 +26,30 @@
         <div class="demo-gate-body">
             <div class="demo-security-note">
                 <i class="fa fa-shield"></i>
-                <strong>Privasi &amp; Keamanan Aktif (0% PII):</strong> Dataset simulasi terenkripsi <code>PBKDF2-SHA256 + AES-256-GCM</code> memakai data pasien fiktif (<code>Pasien Uji-XXXXX</code>, tanpa <code>tgl_lahir</code> &amp; <code>NIK</code>). Masukkan <strong>Nama Anda</strong> dan <strong>Kode Uji</strong> dari Tim IT &mdash; <u>jangan</u> masukkan akun/password SIMRS asli.
+                <strong>Privasi &amp; Keamanan Aktif (0% PII):</strong> Dataset simulasi memakai data pasien fiktif (<code>Pasien Uji-XXXXX</code>, tanpa <code>tgl_lahir</code> &amp; <code>NIK</code>). Pilih <strong>Nama Petugas MPP</strong> untuk masuk &mdash; tampilan layout &amp; menu otomatis menyesuaikan peran Anda.
             </div>
-            <form id="formGateUnlock">
-                <div class="form-group">
-                    <label for="gateTesterName">Peran / Nama Penguji</label>
-                    <select id="gateTesterName" class="form-control" required>
-                        <option value="Tim MPP">Tim MPP</option>
-                        <option value="Dokter MPP">Dokter MPP</option>
-                        <option value="Apoteker MPP">Apoteker MPP</option>
-                        <option value="Perawat MPP">Perawat MPP</option>
-                        <option value="Tim IT / Evaluasi">Tim IT / Evaluasi</option>
-                    </select>
+            <form id="formSimrsLogin">
+                <div class="form-group" id="loginAccountWrap">
+                    <label for="loginAccountSelect">Nama Petugas MPP</label>
+                    <select id="loginAccountSelect" class="form-control"></select>
                 </div>
-                <div class="form-group">
-                    <label>Kode Uji MPP</label>
+                <div class="form-group" id="gateKodeWrap" style="display:none;">
+                    <label for="gateKodeInput">Kode Uji MPP</label>
                     <div class="input-group">
-                        <input type="password" id="gateKodeInput" class="form-control" placeholder="Masukkan Kode Uji (mis. MPP261201-XXXX)" required autocomplete="off" style="text-transform:uppercase;">
+                        <input type="password" id="gateKodeInput" class="form-control" placeholder="Masukkan Kode Uji (mis. MPP261201-XXXX)" autocomplete="off" style="text-transform:uppercase;">
                         <span class="input-group-btn">
                             <button type="button" id="btnGateToggleKode" class="btn btn-default" title="Tampilkan/Sembunyikan Kode Uji"><i class="fa fa-eye"></i></button>
                         </span>
                     </div>
                 </div>
                 <div id="gateError" class="alert alert-danger" style="display:none; padding:9px 12px; font-size:12.5px;"></div>
-                <button type="submit" id="btnGateUnlock" class="btn btn-primary btn-block" style="font-weight:700; padding:10px; font-size:14px;">
-                    <i class="fa fa-unlock-alt"></i> Buka Simulasi UAT MPP v2.1
+                <button type="submit" id="btnSimLogin" class="btn btn-primary btn-block" style="font-weight:700; padding:10px; font-size:14px;">
+                    <i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1
                 </button>
             </form>
             <div style="text-align:center; font-size:11.5px; color:#64748b; margin-top:14px; padding-top:10px; border-top:1px solid #f1f5f9;">
                 Mendukung 8 Profil Akun Petugas MPP Resmi (Dokter Topnav Ungu, Apoteker &amp; Perawat Sidebar Hijau)<br>
                 &copy; 2026 RSJD Provinsi Lampung &bull; TIM IT - Rakhmat Dedi G
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- ===================================================================== -->
-<!-- HALAMAN LOGIN PETUGAS MPP SIMRS JASMINE (DROPDOWN AKUN PERMANEN)      -->
-<!-- ===================================================================== -->
-<div id="loginScreen" class="simrs-login-wrap" style="display:none;">
-    <div class="simrs-login-card">
-        <div class="simrs-login-brand">
-            <img src="assets/jasmine_logo_admin.png" alt="SIMRS Jasmine" style="width:92px; height:auto; margin-bottom:14px; background:#fff; padding:8px; border-radius:14px; box-shadow:0 6px 18px rgba(0,0,0,0.2);">
-            <h3 style="margin:0 0 6px; font-weight:800; letter-spacing:0.4px;">SIMRS JASMINE</h3>
-            <div style="font-size:13px; opacity:0.95; font-weight:600;">RSJD PROVINSI LAMPUNG</div>
-            <div style="margin-top:16px; padding:10px 12px; background:rgba(255,255,255,0.14); border-radius:8px; font-size:12px; line-height:1.5;">
-                <strong>Simulasi Login Petugas MPP v2.1</strong><br>
-                Setiap petugas terpasang <strong>permanen</strong> dengan template layout (<em>Topnav Ungu</em> vs <em>Sidebar Hijau</em>) dan daftar menu sesuai hak akses aslinya.
-            </div>
-            <div style="margin-top:16px; font-size:11px; opacity:0.85;">
-                Penguji Aktif: <strong id="loginTesterBadge">-</strong>
-            </div>
-        </div>
-        <div class="simrs-login-form">
-            <h3 style="margin:0 0 4px; color:#0f172a; font-weight:700;"><i class="fa fa-sign-in text-green"></i> Login Pengguna SIMRS</h3>
-            <p class="text-muted" style="font-size:12.5px; margin-bottom:16px;">Pilih nama petugas MPP dari dropdown di bawah (tanpa password, identitas memakai inisial 0% PII):</p>
-            <form id="formSimrsLogin">
-                <div class="form-group">
-                    <label for="loginAccountSelect">Nama User / Pegawai Petugas MPP <span class="text-danger">*</span></label>
-                    <select id="loginAccountSelect" class="form-control input-lg" required style="font-size:14px; font-weight:600;"></select>
-                </div>
-                <div id="loginAccountPreview" class="login-acct-preview"></div>
-                <button type="submit" id="btnSimLogin" class="btn btn-success btn-block btn-lg" style="font-weight:700; margin-top:14px;">
-                    <i class="fa fa-sign-in"></i> Masuk SIMRS Jasmine
-                </button>
-            </form>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding-top:10px; border-top:1px solid #e2e8f0; font-size:12px;">
-                <a href="#" id="wrapBackToGate" class="js-back-to-gate text-muted"><i class="fa fa-key"></i> Ganti Kode Uji</a>
-                <span class="text-muted">Simulasi UAT MPP v2.1</span>
             </div>
         </div>
     </div>
@@ -376,13 +332,13 @@
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 
-<script src="assets/uat-crypto-client.js?v=2026121401"></script>
-<script src="assets/uat-feedback-widget.js?v=2026121401"></script>
-<script src="assets/simrs_rich_pill_editor.js?v=2026121401"></script>
-<script src="assets/feedback-config.js?v=2026121401"></script>
-<script src="assets/uat-evaluation-form.js?v=2026121401"></script>
-<script src="assets/mpp-accounts-engine.js?v=2026121401"></script>
-<script src="assets/mpp-print-engine.js?v=2026121401"></script>
-<script src="assets/mpp-uat-app.js?v=2026121401"></script>
+<script src="assets/uat-crypto-client.js?v=2026121402"></script>
+<script src="assets/uat-feedback-widget.js?v=2026121402"></script>
+<script src="assets/simrs_rich_pill_editor.js?v=2026121402"></script>
+<script src="assets/feedback-config.js?v=2026121402"></script>
+<script src="assets/uat-evaluation-form.js?v=2026121402"></script>
+<script src="assets/mpp-accounts-engine.js?v=2026121402"></script>
+<script src="assets/mpp-print-engine.js?v=2026121402"></script>
+<script src="assets/mpp-uat-app.js?v=2026121402"></script>
 </body>
 </html>
