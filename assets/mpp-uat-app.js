@@ -589,7 +589,18 @@
             } else {
                 this.renderDashboard();
             }
+            this._refreshTooltips();
             global.scrollTo(0, 0);
+        },
+
+        _refreshTooltips: function () {
+            try {
+                $('.tooltip').remove();
+                var $tips = $('[data-toggle="tooltip"]');
+                if ($tips.length && typeof $tips.tooltip === 'function') {
+                    $tips.tooltip('destroy').tooltip({ container: 'body', trigger: 'hover' });
+                }
+            } catch (e) {}
         },
 
         _renderSimBar: function () {
@@ -622,11 +633,12 @@
                     ? '<button type="button" class="btn btn-xs btn-info js-open-acct-settings"><i class="fa fa-cogs"></i> Pengaturan Akun &amp; Menu</button>'
                     + '<a href="http://localhost/simrs-uat-admin/" target="_blank" class="btn btn-xs btn-default" title="Buka Portal Admin Vault & Tracking UAT Universal"><i class="fa fa-shield text-blue"></i> Admin Vault UAT</a>'
                     : '')
-                + '<button type="button" class="btn btn-xs btn-warning js-open-uat-eval"><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT (' + passedScen + '/' + totalScen + (evalCount ? ' &bull; ' + evalCount : '') + ')</button>'
+                + '<button type="button" class="btn btn-xs btn-warning js-open-uat-eval js-uat-only-tip" data-toggle="tooltip" data-container="body" data-placement="bottom" title="Khusus Pengujian UAT: Menu ini hanya muncul saat simulasi/pengujian saja dan TIDAK akan muncul saat diterapkan di SIMRS produksi."><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT (' + passedScen + '/' + totalScen + (evalCount ? ' &bull; ' + evalCount : '') + ')</button>'
                 + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Simulasi</button>'
                 + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
                 + '</div>'
             );
+            this._refreshTooltips();
         },
 
         // =========================================================================
@@ -2543,6 +2555,8 @@
             });
             $(document).on('click', '.js-open-role-switch', function (e) {
                 e.preventDefault();
+                var curAcct = global.MppAccountsEngine.getActiveAccount();
+                if (!curAcct || curAcct.is_dokter || global.MppAccountsEngine.getEffectiveLayoutMode() === 'topnav') return;
                 global.MppAccountsEngine.openRoleSwitchModal();
             });
             $(document).on('click', '.js-pick-role, .js-quick-pick-role', function (e) {
@@ -2571,6 +2585,7 @@
 
             $(document).on('click', '.js-nav-action', function (e) {
                 e.preventDefault();
+                $('.tooltip').remove();
                 var nav = $(this).data('nav');
                 if (nav === 'dokter_dashboard') {
                     self.route = { page: 'dokter_dashboard', no_reg: '', tab: 'form_a', sub_label: '' };
@@ -2604,6 +2619,7 @@
 
             $(document).on('click', '.js-open-uat-eval', function (e) {
                 e.preventDefault();
+                $('.tooltip').remove();
                 self.route = { page: 'uat_evaluation', no_reg: '', tab: 'form_a', sub_label: '' };
                 self.renderAll();
             });

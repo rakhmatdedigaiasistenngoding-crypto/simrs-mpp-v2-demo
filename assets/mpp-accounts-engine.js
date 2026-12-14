@@ -147,6 +147,7 @@
             var checklistBadge = ex.checklistBadge || '';
             var isAdminAllowed = !!ex.isAdminAllowed;
             var uatBadgeText = checklistBadge || (evalCount > 0 ? String(evalCount) : 'Form');
+            var uatOnlyTip = 'Khusus Pengujian UAT: Menu ini hanya muncul saat simulasi/pengujian saja dan TIDAK akan muncul saat diterapkan di SIMRS produksi.';
             var mode = this.getEffectiveLayoutMode();
             var roleObj = this.getActiveRoleObj();
             var roleLabel = roleObj ? roleObj.nama_role : (this.activeRoleName || 'UNSET');
@@ -210,12 +211,9 @@
                 }
 
                 topMenusHtml += '<li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span>Catatan User</span> <span class="label label-info">Helpdesk</span></a></li>';
-                topMenusHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-check-square-o"></i> <span>Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>';
+                topMenusHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="bottom" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o"></i> <span>Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>';
 
                 var hakStr = acct.is_dokter ? 'DOKTER' : esc(roleLabel.toUpperCase());
-                var switchBtnTop = hasMultiRole
-                    ? '<li class="user-footer" style="width:100%; padding:5px; background:#f8f9fa;"><a href="#" class="btn btn-default btn-flat text-blue js-open-role-switch" style="width:100%; font-weight:bold;"><i class="fa fa-exchange"></i> Beralih Role (' + (acct.roles || []).length + ')</a></li>'
-                    : '';
 
                 $headerMount.html(
                     '<nav class="navbar navbar-static-top">'
@@ -227,7 +225,7 @@
                     + '  <div class="collapse navbar-collapse pull-left" id="simrs-topnav-collapse"><ul class="nav navbar-nav">' + topMenusHtml + '</ul></div>'
                     + '  <div class="navbar-custom-menu"><ul class="nav navbar-nav">'
                     + '    <li><a href="#" onclick="return false;"><span class="hidden-xs">' + dateStr + '</span> <span id="simrsClock">' + timeStr + '</span></a></li>'
-                    + '    <li class="hidden-sm hidden-xs"><a href="#" class="js-open-role-switch" title="Klik untuk beralih role">Hak Akses User | <b><i class="fa fa-user"></i> ' + hakStr + '</b></a></li>'
+                    + '    <li class="hidden-sm hidden-xs"><a href="#" onclick="return false;" style="cursor:default;" title="Seluruh menu Dokter sudah tampil langsung di navbar atas">Hak Akses User | <b><i class="fa fa-user"></i> ' + hakStr + '</b></a></li>'
                     + '    <li class="dropdown user user-menu">'
                     + '      <a href="#" class="dropdown-toggle" data-toggle="dropdown">'
                     + '        <img src="' + esc(acct.avatar || 'assets/dokter.jpg') + '" class="user-image" alt="User Image">'
@@ -238,7 +236,6 @@
                     + '          <img src="' + esc(acct.avatar || 'assets/dokter.jpg') + '" class="img-circle" alt="User Image">'
                     + '          <p>' + esc(acct.display_name) + '<small>' + esc(acct.is_dokter ? ('DOKTER • ' + roleLabel) : roleLabel) + '</small></p>'
                     + '        </li>'
-                    +          switchBtnTop
                     + '        <li class="user-footer">'
                     + (isAdminAllowed
                         ? '<div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
@@ -266,7 +263,7 @@
                     + '  <a href="#" class="sidebar-toggle js-toggle-sidebar" role="button"><span class="sr-only">Toggle navigation</span></a>'
                     + '  <div class="navbar-custom-menu"><ul class="nav navbar-nav">'
                     + '    <li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span class="hidden-xs">Catatan User</span></a></li>'
-                    + '    <li><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-check-square-o"></i> <span class="hidden-xs">Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>'
+                    + '    <li><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="bottom" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o"></i> <span class="hidden-xs">Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>'
                     + '    <li><a href="#" onclick="return false;"><span class="hidden-xs">' + dateStr + '</span> <span id="simrsClock">' + timeStr + '</span></a></li>'
                     + '    <li class="hidden-sm hidden-xs"><a href="#" class="js-open-role-switch" title="Klik untuk beralih role">Hak Akses User | <b><i class="fa fa-user"></i> ' + hakSide + '</b></a></li>'
                     + '    <li class="dropdown user user-menu">'
@@ -335,7 +332,7 @@
                 }
 
                 sbHtml += '<li class="header" style="color:#fbbf24; font-weight:bold;">UMPAN BALIK UAT</li>';
-                sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-check-square-o text-yellow"></i> <span>Checklist &amp; Evaluasi UAT</span>' + ((checklistBadge || evalCount > 0) ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + esc(checklistBadge || String(evalCount)) + '</small></span>' : '') + '</a></li>';
+                sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="right" title="' + esc(uatOnlyTip) + '"><i class="fa fa-check-square-o text-yellow"></i> <span>Checklist &amp; Evaluasi UAT</span>' + ((checklistBadge || evalCount > 0) ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + esc(checklistBadge || String(evalCount)) + '</small></span>' : '') + '</a></li>';
 
                 if (hasMultiRole) {
                     sbHtml += '<li class="header" style="color:#94a3b8;">ROLE &amp; UNIT ASLI (' + (acct.roles || []).length + ')</li>';
@@ -412,7 +409,7 @@
                 + '      <div class="box box-warning"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT</h3></div>'
                 + '        <div class="box-body">'
                 + '          <p style="font-size:13px;">Setelah menguji alur Dokter &amp; MPP v2.1, silakan isi checklist skenario UAT, kuesioner penilaian Likert 1–5, dan komentar (termasuk unduh PDF/Word/Print).</p>'
-                + '          <button type="button" class="btn btn-warning btn-block js-nav-action" data-nav="uat_evaluation"><i class="fa fa-pencil-square-o"></i> Buka Checklist &amp; Evaluasi UAT</button>'
+                + '          <button type="button" class="btn btn-warning btn-block js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="top" title="Khusus Pengujian UAT: Menu ini hanya muncul saat simulasi/pengujian saja dan TIDAK akan muncul saat diterapkan di SIMRS produksi."><i class="fa fa-pencil-square-o"></i> Buka Checklist &amp; Evaluasi UAT</button>'
                 + '        </div>'
                 + '      </div>'
                 + '    </div>'
@@ -548,7 +545,7 @@
         openRoleSwitchModal: function () {
             var $ = global.jQuery;
             var acct = this.getActiveAccount();
-            if (!acct) return;
+            if (!acct || acct.is_dokter || this.getEffectiveLayoutMode() === 'topnav') return;
             var self = this;
             var roles = acct.roles || [];
             var html = '<p style="font-size:13px;">Akun Aktif: <strong>' + esc(acct.display_name) + '</strong> (' + esc(acct.profesi) + '). Pilih role yang ingin dijalankan (otomatis memperbarui menu &amp; layout sesuai profesi):</p>';
