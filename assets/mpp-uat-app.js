@@ -68,6 +68,7 @@
         editorImplementasiB: null,
         _terminasiPopupShown: false,
         _skipHal2ResetOnOpen: false,
+        isLoggedInSession: false,
 
         boot: function () {
             var self = this;
@@ -90,17 +91,11 @@
                     self.isLocalOpenMode = true;
                     self.kodeUji = 'LOCAL-UAT';
                     self._initFromPayload(payload);
-                    $('#loginScreen').hide();
-                    if (self.state.session_logged_in) {
-                        var activeA = global.MppAccountsEngine.getActiveAccount();
-                        if (activeA) self.testerName = activeA.display_name;
-                        $('#appShellWrap').show();
-                        self.renderAll();
-                    } else {
-                        $('#appShellWrap').hide();
-                        $('#loginScreen').show();
-                        self.renderLoginScreen();
-                    }
+                    // Selalu mulai dari halaman login dropdown saat halaman baru dibuka/refresh
+                    self.isLoggedInSession = false;
+                    $('#appShellWrap').hide();
+                    $('#loginScreen').show();
+                    self.renderLoginScreen();
                 })
                 .catch(function () {
                     $('#appShellWrap').hide();
@@ -128,15 +123,10 @@
                     global.SimrsUatClient.saveSessionHandoff(normKode, self.testerName);
                     self._initFromPayload(payload);
                     $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
-                    if (self.state.session_logged_in) {
-                        $('#loginScreen').hide();
-                        $('#appShellWrap').show();
-                        self.renderAll();
-                    } else {
-                        $('#appShellWrap').hide();
-                        $('#loginScreen').show();
-                        self.renderLoginScreen();
-                    }
+                    self.isLoggedInSession = false;
+                    $('#appShellWrap').hide();
+                    $('#loginScreen').show();
+                    self.renderLoginScreen();
                 })
                 .catch(function (err) {
                     $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
@@ -336,7 +326,70 @@
             }
         },
 
+        isAdminMode: function () {
+            var qs = String(global.location.search || '');
+            if (qs.indexOf('mode=tester') !== -1) return false;
+            var host = String(global.location.hostname || '');
+            return /^(localhost|127\.0\.0\.1)$/i.test(host) || qs.indexOf('admin=1') !== -1;
+        },
+
+        _trackUatEvent: function (eventType, extra) {
+            try {
+                var acct = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveAccount() : null;
+                var roleObj = global.MppAccountsEngine ? global.MppAccountsEngine.getActiveRoleObj() : null;
+                var totalScen = (this.seedPayload && this.seedPayload.uat_scenarios) ? this.seedPayload.uat_scenarios.length : 0;
+                var passedScen = 0;
+                var checklistMap = (this.state && this.state.uat_checklist) || {};
+                Object.keys(checklistMap).forEach(function (k) {
+                    if (checklistMap[k] && checklistMap[k].status === 'lulus') passedScen++;
+                });
+                var evals = (this.state && this.state.uat_evaluations) || [];
+                var avgScore = null;
+                if (extra && extra.avg_score !== undefined) {
+                    avgScore = Number(extra.avg_score);
+                } else if (evals.length && evals[0].avg_score !== undefined) {
+                    avgScore = Number(evals[0].avg_score);
+                }
+                var payload = {
+                    module_id: 'mpp-v2-1',
+                    acct_key: (acct && acct.acct_key) || (this.state && this.state.accounts_config && this.state.accounts_config.active_acct_key) || '',
+                    display_alias: (acct && acct.display_name) || this.testerName || '',
+                    role_name: (roleObj && roleObj.nama_role) || '',
+                    event_type: String(eventType || 'ping'),
+                    checklist_passed: passedScen,
+                    checklist_total: totalScen,
+                    eval_count: evals.length,
+                    avg_score: avgScore,
+                    kode_uji: this.kodeUji || 'LOCAL-UAT',
+                    source_env: this.isLocalOpenMode ? 'localhost' : 'online',
+                    meta: extra || {}
+                };
+                if (!payload.acct_key) return;
+
+                var host = String(global.location.hostname || '');
+                if (/^(localhost|127\.0\.0\.1)$/i.test(host)) {
+                    fetch('http://localhost/simrs-uat-admin/api.php?action=track_event', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload),
+                        keepalive: true
+                    }).catch(function () {});
+                }
+
+                var cfg = global.SIMRS_UAT_FEEDBACK_CONFIG || {};
+                if (cfg.appsScriptUrl && !this.isLocalOpenMode) {
+                    fetch(cfg.appsScriptUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                        body: JSON.stringify(Object.assign({ type: 'uat_participation' }, payload))
+                    }).catch(function () {});
+                }
+            } catch (e) {}
+        },
+
         loginAsAccount: function (acctKey) {
+            this.isLoggedInSession = true;
             this.state.session_logged_in = true;
             var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
             var found = accts.find(function (a) { return a.acct_key === acctKey; });
@@ -344,12 +397,14 @@
                 this.testerName = found.display_name;
             }
             global.MppAccountsEngine.selectAccount(acctKey);
+            this._trackUatEvent('login', { acct_key: acctKey });
             $('#loginScreen').hide();
             $('#appShellWrap').show();
             global.scrollTo(0, 0);
         },
 
         logoutToLoginScreen: function () {
+            this.isLoggedInSession = false;
             this.state.session_logged_in = false;
             this._saveState();
             $('#appShellWrap').hide();
@@ -417,10 +472,19 @@
             var roleObj = global.MppAccountsEngine.getActiveRoleObj();
             var mode = global.MppAccountsEngine.getEffectiveLayoutMode();
             var evalList = this.state.uat_evaluations || [];
+            var totalScen = (this.seedPayload && this.seedPayload.uat_scenarios) ? this.seedPayload.uat_scenarios.length : 0;
+            var passedScen = 0;
+            Object.keys(this.state.uat_checklist || {}).forEach(function (k) {
+                if (this.state.uat_checklist[k] && this.state.uat_checklist[k].status === 'lulus') passedScen++;
+            }, this);
+            var checklistBadge = passedScen + '/' + totalScen;
+            var isAdmin = this.isAdminMode();
 
             this._renderSimBar();
             global.MppAccountsEngine.renderHeaderAndSidebar($('#simrsHeaderMount'), $('#simrsSidebarMount'), this.route, {
-                evalCount: evalList.length
+                evalCount: evalList.length,
+                checklistBadge: checklistBadge,
+                isAdminAllowed: isAdmin
             });
 
             if (this.route.page === 'uat_evaluation') {
@@ -437,15 +501,44 @@
                                 layoutMode: mode === 'topnav' ? 'Topnav Ungu' : 'Sidebar Hijau'
                             };
                         },
+                        getScenarios: function () { return (self.seedPayload && self.seedPayload.uat_scenarios) || []; },
+                        getChecklistMap: function () { return self.state.uat_checklist || {}; },
+                        onChecklistChange: function (id, status, note) {
+                            self.state.uat_checklist = self.state.uat_checklist || {};
+                            self.state.uat_checklist[id] = {
+                                status: status,
+                                note: note,
+                                updated_at: self.getSimNowStr()
+                            };
+                            self._saveState();
+                            self._renderSimBar();
+                            var pNow = 0;
+                            Object.keys(self.state.uat_checklist).forEach(function (k) {
+                                if (self.state.uat_checklist[k] && self.state.uat_checklist[k].status === 'lulus') pNow++;
+                            });
+                            global.MppAccountsEngine.renderHeaderAndSidebar($('#simrsHeaderMount'), $('#simrsSidebarMount'), self.route, {
+                                evalCount: (self.state.uat_evaluations || []).length,
+                                checklistBadge: pNow + '/' + totalScen,
+                                isAdminAllowed: isAdmin
+                            });
+                            self._trackUatEvent('checklist_update', { scenario_id: id, status: status });
+                        },
                         getEvaluations: function () { return self.state.uat_evaluations || []; },
                         onSave: function (rec) {
                             self.state.uat_evaluations = self.state.uat_evaluations || [];
                             self.state.uat_evaluations.unshift(rec);
                             self._saveState();
                             self._renderSimBar();
-                            global.MppAccountsEngine.renderHeaderAndSidebar($('#simrsHeaderMount'), $('#simrsSidebarMount'), self.route, {
-                                evalCount: self.state.uat_evaluations.length
+                            var pNow = 0;
+                            Object.keys(self.state.uat_checklist || {}).forEach(function (k) {
+                                if (self.state.uat_checklist[k] && self.state.uat_checklist[k].status === 'lulus') pNow++;
                             });
+                            global.MppAccountsEngine.renderHeaderAndSidebar($('#simrsHeaderMount'), $('#simrsSidebarMount'), self.route, {
+                                evalCount: self.state.uat_evaluations.length,
+                                checklistBadge: pNow + '/' + totalScen,
+                                isAdminAllowed: isAdmin
+                            });
+                            self._trackUatEvent('eval_submit', { avg_score: rec.avg_score, tester_name: rec.tester_name });
                         }
                     });
                 }
@@ -507,9 +600,11 @@
                 + '</div>'
                 + '<div class="uat-sim-right">'
                 + '<button type="button" class="btn btn-xs btn-primary js-sim-logout"><i class="fa fa-sign-out"></i> Ganti User (Login)</button>'
-                + '<button type="button" class="btn btn-xs btn-info js-open-acct-settings"><i class="fa fa-cogs"></i> Pengaturan Akun &amp; Menu</button>'
-                + '<button type="button" class="btn btn-xs btn-success js-open-uat-checklist"><i class="fa fa-check-square-o"></i> Checklist UAT (' + passedScen + '/' + totalScen + ')</button>'
-                + '<button type="button" class="btn btn-xs btn-warning js-open-uat-eval"><i class="fa fa-star-half-o"></i> Evaluasi &amp; Feedback UAT' + (evalCount ? ' (' + evalCount + ')' : '') + '</button>'
+                + (this.isAdminMode()
+                    ? '<button type="button" class="btn btn-xs btn-info js-open-acct-settings"><i class="fa fa-cogs"></i> Pengaturan Akun &amp; Menu</button>'
+                    + '<a href="http://localhost/simrs-uat-admin/" target="_blank" class="btn btn-xs btn-default" title="Buka Portal Admin Vault & Tracking UAT Universal"><i class="fa fa-shield text-blue"></i> Admin Vault UAT</a>'
+                    : '')
+                + '<button type="button" class="btn btn-xs btn-warning js-open-uat-eval"><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT (' + passedScen + '/' + totalScen + (evalCount ? ' &bull; ' + evalCount : '') + ')</button>'
                 + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Simulasi</button>'
                 + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
                 + '</div>'
@@ -2440,6 +2535,7 @@
             });
             $(document).on('click', '.js-open-acct-settings', function (e) {
                 e.preventDefault();
+                if (!self.isAdminMode()) return;
                 global.MppAccountsEngine.openSettingsModal();
             });
             $(document).on('click', '.js-toggle-sidebar', function (e) {
@@ -2482,8 +2578,8 @@
                 } else if (nav === 'helpdesk_catatan') {
                     global.Swal.fire({
                         icon: 'info',
-                        title: 'Pemisahan Helpdesk IT vs Operan MPP (Tahap 6.18)',
-                        html: 'Tombol <b>Catatan User</b> di navbar adalah Helpdesk IT lintas unit (<code>sb_catatan_user</code>), terpisah total dari <b>Catatan Operan Klinis MPP</b> (<code>sb_mpp_v2_catatan_operan</code>) dan <b>Evaluasi UAT</b>.'
+                        title: 'Catatan User (Khusus Sistem Berjalan)',
+                        html: 'Menu <b>Catatan User</b> hanya dipakai untuk pelaporan helpdesk pada <b>SIMRS Produksi yang sudah berjalan</b> (<code>sb_catatan_user</code>).<br><br>Untuk masukan &amp; penilaian UAT selama masa uji coba, silakan gunakan menu <b>Checklist &amp; Evaluasi UAT</b>.'
                     });
                 }
             });
@@ -2499,7 +2595,11 @@
                 self._saveState();
                 self.renderAll();
             });
-            $(document).on('click', '.js-open-uat-checklist', function () { self.openChecklistModal(); });
+            $(document).on('click', '.js-open-uat-checklist', function (e) {
+                if (e) e.preventDefault();
+                self.route = { page: 'uat_evaluation', no_reg: '', tab: 'form_a', sub_label: '' };
+                self.renderAll();
+            });
             $(document).on('click', '.js-reset-sim', function () { self.resetAllSimulation(); });
             $(document).on('click', '.js-exit-portal', function () {
                 global.SimrsUatClient.clearSessionHandoffAndRedirect(function () {

@@ -144,6 +144,9 @@
             if (!acct) return;
             var ex = extras || {};
             var evalCount = Number(ex.evalCount || 0);
+            var checklistBadge = ex.checklistBadge || '';
+            var isAdminAllowed = !!ex.isAdminAllowed;
+            var uatBadgeText = checklistBadge || (evalCount > 0 ? String(evalCount) : 'Form');
             var mode = this.getEffectiveLayoutMode();
             var roleObj = this.getActiveRoleObj();
             var roleLabel = roleObj ? roleObj.nama_role : (this.activeRoleName || 'UNSET');
@@ -207,7 +210,7 @@
                 }
 
                 topMenusHtml += '<li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span>Catatan User</span> <span class="label label-info">Helpdesk</span></a></li>';
-                topMenusHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-star-half-o"></i> <span>Evaluasi UAT</span> <span class="label label-warning">' + (evalCount > 0 ? evalCount : 'Form') + '</span></a></li>';
+                topMenusHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-check-square-o"></i> <span>Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>';
 
                 var hakStr = acct.is_dokter ? 'DOKTER' : esc(roleLabel.toUpperCase());
                 var switchBtnTop = hasMultiRole
@@ -237,8 +240,10 @@
                     + '        </li>'
                     +          switchBtnTop
                     + '        <li class="user-footer">'
-                    + '          <div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
-                    + '          <div class="pull-right"><a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff;"><i class="fa fa-sign-out"></i> Sign Out</a></div>'
+                    + (isAdminAllowed
+                        ? '<div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
+                        + '<div class="pull-right"><a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff;"><i class="fa fa-sign-out"></i> Sign Out</a></div>'
+                        : '<a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff; width:100%;"><i class="fa fa-sign-out"></i> Sign Out / Ganti Petugas</a>')
                     + '        </li>'
                     + '      </ul>'
                     + '    </li>'
@@ -261,7 +266,7 @@
                     + '  <a href="#" class="sidebar-toggle js-toggle-sidebar" role="button"><span class="sr-only">Toggle navigation</span></a>'
                     + '  <div class="navbar-custom-menu"><ul class="nav navbar-nav">'
                     + '    <li><a href="#" class="js-nav-action" data-nav="helpdesk_catatan"><i class="fa fa-comments-o"></i> <span class="hidden-xs">Catatan User</span></a></li>'
-                    + '    <li><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-star-half-o"></i> <span class="hidden-xs">Evaluasi UAT</span> <span class="label label-warning">' + (evalCount > 0 ? evalCount : 'Form') + '</span></a></li>'
+                    + '    <li><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-check-square-o"></i> <span class="hidden-xs">Checklist &amp; Evaluasi UAT</span> <span class="label label-warning">' + esc(uatBadgeText) + '</span></a></li>'
                     + '    <li><a href="#" onclick="return false;"><span class="hidden-xs">' + dateStr + '</span> <span id="simrsClock">' + timeStr + '</span></a></li>'
                     + '    <li class="hidden-sm hidden-xs"><a href="#" class="js-open-role-switch" title="Klik untuk beralih role">Hak Akses User | <b><i class="fa fa-user"></i> ' + hakSide + '</b></a></li>'
                     + '    <li class="dropdown user user-menu">'
@@ -276,8 +281,10 @@
                     + '        </li>'
                     +          switchBtnSide
                     + '        <li class="user-footer">'
-                    + '          <div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
-                    + '          <div class="pull-right"><a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff;"><i class="fa fa-sign-out"></i> Sign Out</a></div>'
+                    + (isAdminAllowed
+                        ? '<div class="pull-left"><a href="#" class="btn btn-default btn-flat js-open-acct-settings"><i class="fa fa-cog"></i> Pengaturan</a></div>'
+                        + '<div class="pull-right"><a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff;"><i class="fa fa-sign-out"></i> Sign Out</a></div>'
+                        : '<a href="#" class="btn btn-danger btn-flat js-sim-logout" style="color:#fff; width:100%;"><i class="fa fa-sign-out"></i> Sign Out / Ganti Petugas</a>')
                     + '        </li>'
                     + '      </ul>'
                     + '    </li>'
@@ -328,7 +335,7 @@
                 }
 
                 sbHtml += '<li class="header" style="color:#fbbf24; font-weight:bold;">UMPAN BALIK UAT</li>';
-                sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-star-half-o text-yellow"></i> <span>Evaluasi &amp; Feedback UAT</span>' + (evalCount > 0 ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + evalCount + '</small></span>' : '') + '</a></li>';
+                sbHtml += '<li class="' + (activeRoute.page === 'uat_evaluation' ? 'active' : '') + '"><a href="#" class="js-nav-action" data-nav="uat_evaluation"><i class="fa fa-check-square-o text-yellow"></i> <span>Checklist &amp; Evaluasi UAT</span>' + ((checklistBadge || evalCount > 0) ? '<span class="pull-right-container"><small class="label pull-right bg-green">' + esc(checklistBadge || String(evalCount)) + '</small></span>' : '') + '</a></li>';
 
                 if (hasMultiRole) {
                     sbHtml += '<li class="header" style="color:#94a3b8;">ROLE &amp; UNIT ASLI (' + (acct.roles || []).length + ')</li>';
@@ -402,10 +409,10 @@
                 + '        <tbody>' + wardRows + '</tbody>'
                 + '      </table></div></div></div></div>'
                 + '    <div class="col-md-4">'
-                + '      <div class="box box-warning"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-star-half-o"></i> Evaluasi &amp; Feedback UAT</h3></div>'
+                + '      <div class="box box-warning"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT</h3></div>'
                 + '        <div class="box-body">'
-                + '          <p style="font-size:13px;">Setelah menguji alur Dokter &amp; MPP v2.1, silakan isi kuesioner penilaian Likert 1–5 dan komentar langsung melalui menu khusus Evaluasi UAT.</p>'
-                + '          <button type="button" class="btn btn-warning btn-block js-nav-action" data-nav="uat_evaluation"><i class="fa fa-pencil-square-o"></i> Buka Form Evaluasi UAT</button>'
+                + '          <p style="font-size:13px;">Setelah menguji alur Dokter &amp; MPP v2.1, silakan isi checklist skenario UAT, kuesioner penilaian Likert 1–5, dan komentar (termasuk unduh PDF/Word/Print).</p>'
+                + '          <button type="button" class="btn btn-warning btn-block js-nav-action" data-nav="uat_evaluation"><i class="fa fa-pencil-square-o"></i> Buka Checklist &amp; Evaluasi UAT</button>'
                 + '        </div>'
                 + '      </div>'
                 + '    </div>'

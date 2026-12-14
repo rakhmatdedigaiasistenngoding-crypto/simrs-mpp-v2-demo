@@ -1,5 +1,11 @@
 /**
- * SimrsUatEvaluationForm — Formulir Penilaian & Feedback UAT Terstandar RSJD (ISO/IEC 25010 + EUCS + SUS)
+ * SimrsUatEvaluationForm — Formulir Terpadu Checklist UAT + Kuesioner Evaluasi & Feedback (ISO/IEC 25010 + EUCS + SUS)
+ * Urutan Baku:
+ *   1. Panel Cetak & Unduh Form (Kondisi Kosong vs Terisi -> PDF / Word .doc / Print Langsung)
+ *   2. Bagian 1: Checklist Skenario Pengujian UAT
+ *   3. Bagian 2: Kuesioner Penilaian Skala Likert 1-5 + Skor Live
+ *   4. Bagian 3: Keputusan Sign-Off, Kolom Input Kalimat Komentar, & Riwayat Tersimpan
+ *
  * Komponen reusable di bawah ai_simrs/tools/templates/uat_demo_base/assets/
  */
 (function (global) {
@@ -71,6 +77,15 @@
         };
     }
 
+    function getBaseHref() {
+        var href = String(global.location.href || '');
+        var qIdx = href.indexOf('?');
+        if (qIdx !== -1) href = href.substring(0, qIdx);
+        var hIdx = href.indexOf('#');
+        if (hIdx !== -1) href = href.substring(0, hIdx);
+        return href.replace(/[^/]*$/, '');
+    }
+
     function buildSummaryText(rec) {
         var lines = [
             '=== BERITA ACARA EVALUASI UAT SIMRS RSJD LAMPUNG ===',
@@ -99,6 +114,199 @@
             this._opts = opts || {};
         },
 
+        _captureCurrentDraft: function () {
+            var $ = global.jQuery;
+            var cfg = this._opts || {};
+            var savedList = (typeof cfg.getEvaluations === 'function') ? (cfg.getEvaluations() || []) : [];
+            var latestSaved = savedList.length ? savedList[0] : null;
+            var draftRatings = Object.keys(this._ratings || {}).length ? this._ratings : (latestSaved ? (latestSaved.ratings || {}) : {});
+            var signVal = $('input[name="uatSignoffDecision"]:checked').val() || (latestSaved ? latestSaved.signoff_decision : '');
+            var signMeta = SIGNOFF_OPTIONS.find(function (s) { return s.val === signVal; }) || null;
+            return {
+                tester: $.trim($('#evalNamaPengujiInput').val()) || (latestSaved ? latestSaved.tester : ''),
+                ratings: draftRatings,
+                scores: computeScores(draftRatings),
+                signVal: signVal,
+                signLabel: signMeta ? signMeta.label : '',
+                kategoriFokus: $('#evalKategoriFokus').val() || (latestSaved ? latestSaved.kategori_fokus : ''),
+                baik: $.trim($('#evalKomentarBaik').val()) || (latestSaved ? (latestSaved.komentar_baik || '') : ''),
+                kendala: $.trim($('#evalKomentarKendala').val()) || (latestSaved ? (latestSaved.komentar_kendala || '') : ''),
+                saran: $.trim($('#evalKomentarSaran').val()) || (latestSaved ? (latestSaved.komentar_saran || '') : '')
+            };
+        },
+
+        _buildPrintableDocumentHtml: function (fillMode, forWord) {
+            var cfg = this._opts || {};
+            var isBlank = (fillMode === 'kosong');
+            var scenarios = (typeof cfg.getScenarios === 'function') ? (cfg.getScenarios() || []) : [];
+            var chkMap = (typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {};
+            var tester = (typeof cfg.getTesterName === 'function') ? cfg.getTesterName() : 'Penguji UAT';
+            var acctInfo = (typeof cfg.getAccountSummary === 'function') ? cfg.getAccountSummary() : {};
+            var modulName = (typeof cfg.getModuleName === 'function') ? cfg.getModuleName() : 'SIMRS UAT';
+            var draft = isBlank ? { ratings: {}, scores: computeScores({}), signVal: '', signLabel: '', baik: '', kendala: '', saran: '' } : this._captureCurrentDraft();
+
+            var baseHref = getBaseHref();
+            var now = new Date();
+            var pad2 = function (n) { return (n < 10 ? '0' : '') + n; };
+            var stampStr = pad2(now.getDate()) + '/' + pad2(now.getMonth() + 1) + '/' + now.getFullYear() + ' ' + pad2(now.getHours()) + ':' + pad2(now.getMinutes()) + ' WIB';
+
+            var chkRowsHtml = scenarios.map(function (sc, idx) {
+                var rec = chkMap[sc.id] || { status: 'belum', note: '' };
+                var st = isBlank ? 'belum' : rec.status;
+                var passBox = (!isBlank && st === 'lulus') ? '&#9745;' : '&#9744;';
+                var failBox = (!isBlank && st === 'kendala') ? '&#9745;' : '&#9744;';
+                var noteCell = isBlank ? '<span style="color:#94a3b8;">........................................................</span>' : esc(rec.note || '-');
+                return '<tr>'
+                    + '<td style="text-align:center;">' + (idx + 1) + '</td>'
+                    + '<td><strong>' + esc(sc.id) + '</strong><br><span style="font-size:8pt; color:#475569;">' + esc(sc.kat) + '</span></td>'
+                    + '<td><strong>' + esc(sc.judul) + '</strong><br><span style="font-size:8.5pt; color:#334155;">' + esc(sc.target) + '</span></td>'
+                    + '<td style="white-space:nowrap;">' + passBox + ' Lulus<br>' + failBox + ' Kendala</td>'
+                    + '<td>' + noteCell + '</td>'
+                    + '</tr>';
+            }).join('');
+
+            var likertRowsHtml = INDICATORS.map(function (ind, idx) {
+                var chosen = isBlank ? 0 : Number((draft.ratings || {})[ind.code] || 0);
+                var boxes = [1, 2, 3, 4, 5].map(function (v) {
+                    var sym = (chosen === v) ? '&#9745;' : '&#9744;';
+                    return '<span style="margin-right:8px; white-space:nowrap;">' + sym + ' ' + v + '</span>';
+                }).join('');
+                return '<tr>'
+                    + '<td style="text-align:center;">' + (idx + 1) + '</td>'
+                    + '<td><div style="font-size:8pt; color:#475569; font-weight:bold;">' + esc(ind.dim) + '</div><div>' + esc(ind.text) + '</div></td>'
+                    + '<td style="text-align:center; white-space:nowrap;">' + boxes + '</td>'
+                    + '<td style="text-align:center; font-weight:bold;">' + (chosen > 0 ? chosen : '......') + '</td>'
+                    + '</tr>';
+            }).join('');
+
+            var signLine = SIGNOFF_OPTIONS.map(function (opt) {
+                var chk = (!isBlank && draft.signVal === opt.val) ? '&#9745;' : '&#9744;';
+                return '<span style="margin-right:16px; display:inline-block;">' + chk + ' <strong>' + esc(opt.label) + '</strong></span>';
+            }).join('');
+
+            var blankRuled = '<div style="height:44px; border-bottom:1px dotted #94a3b8; margin-bottom:6px;"></div><div style="height:22px; border-bottom:1px dotted #94a3b8;"></div>';
+            var doneChkCount = isBlank ? 0 : scenarios.filter(function (s) { return chkMap[s.id] && chkMap[s.id].status === 'lulus'; }).length;
+
+            var logoLeft = '<img src="' + esc(baseHref + 'assets/Lampung_logo.png') + '" width="54" alt="Lampung">';
+            var logoRight = '<img src="' + esc(baseHref + 'assets/logo_RSJ_Baru.png') + '" width="54" alt="RSJD">';
+
+            var docTitle = 'Form UAT - ' + modulName + ' (' + (isBlank ? 'Blanko Kosong' : 'Terisi') + ')';
+            var wordAttrs = forWord ? ' xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"' : '';
+
+            return '<!DOCTYPE html><html lang="id"' + wordAttrs + '><head><meta charset="utf-8">'
+                + '<title>' + esc(docTitle) + '</title>'
+                + '<base href="' + esc(baseHref) + '">'
+                + '<style>'
+                + '@page { size: A4 portrait; margin: 12mm; }'
+                + '*{box-sizing:border-box;} body{font-family:Arial,Helvetica,sans-serif; font-size:9.5pt; line-height:1.3; color:#0f172a; margin:0; padding:' + (forWord ? '0' : '14px') + '; background:' + (forWord ? '#fff' : '#e2e8f0') + ';}'
+                + '.sheet{max-width:920px; margin:0 auto; background:#fff; padding:18px 22px; border-radius:4px;}'
+                + '.print-toolbar{background:#0f172a; color:#fff; padding:8px 14px; margin:0 auto 12px; max-width:920px; border-radius:5px; display:flex; justify-content:space-between; align-items:center;}'
+                + '.print-toolbar button{border:none; padding:6px 12px; border-radius:4px; font-weight:bold; cursor:pointer; color:#fff; font-size:12px;}'
+                + 'table.grid{width:100%; border-collapse:collapse; margin-top:6px; margin-bottom:14px;}'
+                + 'table.grid th, table.grid td{border:1px solid #334155; padding:4px 6px; vertical-align:top; font-size:8.8pt;}'
+                + 'table.grid th{background:#f1f5f9; font-weight:bold; text-align:left;}'
+                + 'table.kop{width:100%; border-collapse:collapse; margin-bottom:8px;} table.kop td{border:none; vertical-align:middle;}'
+                + '.kop-line{border-top:3px solid #000; border-bottom:1px solid #000; height:4px; margin:6px 0 10px;}'
+                + '.sec-hdr{background:#0f172a; color:#fff; padding:5px 9px; font-weight:bold; font-size:10pt; margin:12px 0 6px;}'
+                + '@media print{body{background:#fff; padding:0;} .sheet{padding:0; max-width:100%;} .no-print{display:none !important;}}'
+                + '</style></head><body>'
+                + (forWord ? '' : '<div class="print-toolbar no-print"><span><strong>' + esc(docTitle) + '</strong> &bull; ' + esc(stampStr) + '</span><div style="display:flex; gap:6px;"><button style="background:#16a34a;" onclick="window.print()">Cetak / Simpan PDF</button><button style="background:#475569;" onclick="window.close()">Tutup</button></div></div>')
+                + '<div class="sheet" id="uatPrintableRoot">'
+                + '  <table class="kop"><tr>'
+                + '    <td width="12%" style="text-align:center;">' + logoLeft + '</td>'
+                + '    <td width="76%" style="text-align:center;">'
+                + '      <div style="font-size:11pt; font-weight:bold;">PEMERINTAH PROVINSI LAMPUNG</div>'
+                + '      <div style="font-size:13pt; font-weight:bold;">RUMAH SAKIT JIWA DAERAH</div>'
+                + '      <div style="font-size:9.5pt; font-weight:bold;">FORMULIR CHECKLIST &amp; EVALUASI USER ACCEPTANCE TESTING (UAT)</div>'
+                + '      <div style="font-size:8pt; color:#334155;">Jl. Raya Gedong Tataan Km. 13 Telp. (0721) 271170 &mdash; Bandar Lampung</div>'
+                + '    </td>'
+                + '    <td width="12%" style="text-align:center;">' + logoRight + '</td>'
+                + '  </tr></table>'
+                + '  <div class="kop-line"></div>'
+                + '  <table class="grid">'
+                + '    <tr><th width="20%">Modul Diuji</th><td width="30%"><strong>' + esc(modulName) + '</strong></td><th width="20%">Tanggal Uji</th><td width="30%">' + (isBlank ? '_____ / _____ / 20____' : esc(stampStr)) + '</td></tr>'
+                + '    <tr><th>Nama Penguji</th><td>' + (isBlank ? '................................................' : esc(draft.tester || tester)) + '</td><th>Profesi / Akun</th><td>' + (isBlank ? '................................................' : esc(acctInfo.accountLabel || '-')) + '</td></tr>'
+                + '    <tr><th>Role &amp; Layout</th><td>' + (isBlank ? '................................................' : esc((acctInfo.roleName || '-') + ' [' + (acctInfo.layoutMode || '-') + ']')) + '</td><th>Jenis Formulir</th><td><strong>' + (isBlank ? 'FORM KOSONG (MANUAL)' : 'FORM TERISI (Lulus Checklist: ' + doneChkCount + '/' + scenarios.length + ')') + '</strong></td></tr>'
+                + '  </table>'
+
+                + '  <div class="sec-hdr">BAGIAN 1. CHECKLIST SKENARIO PENGUJIAN UAT (' + scenarios.length + ' SKENARIO)</div>'
+                + '  <table class="grid">'
+                + '    <thead><tr><th width="4%">No</th><th width="16%">Kode &amp; Grup</th><th width="40%">Skenario &amp; Panduan Uji</th><th width="14%">Hasil Uji</th><th width="26%">Catatan / Temuan</th></tr></thead>'
+                + '    <tbody>' + chkRowsHtml + '</tbody>'
+                + '  </table>'
+
+                + '  <div class="sec-hdr">BAGIAN 2. KUESIONER PENILAIAN KUALITAS &amp; KEPUASAN (ISO 25010 + EUCS + SUS &bull; SKALA 1–5)</div>'
+                + '  <div style="font-size:8.5pt; margin-bottom:4px;">Skala: <strong>1 = STS</strong> (Sangat Tidak Setuju), <strong>2 = TS</strong> (Tidak Setuju), <strong>3 = N</strong> (Netral), <strong>4 = S</strong> (Setuju), <strong>5 = SS</strong> (Sangat Setuju).</div>'
+                + '  <table class="grid">'
+                + '    <thead><tr><th width="4%">No</th><th width="56%">Dimensi &amp; Pernyataan</th><th width="32%">Pilihan Skala (1–5)</th><th width="8%">Skor</th></tr></thead>'
+                + '    <tbody>' + likertRowsHtml + '</tbody>'
+                + '    <tfoot><tr><th colspan="2" style="text-align:right;">Skor Rata-rata &amp; Kategori Kelayakan</th><th colspan="2" style="text-align:center;">' + (isBlank ? '....... / 5.00' : esc(draft.scores.mean.toFixed(2) + ' / 5.00 (' + draft.scores.pct + '%) — ' + draft.scores.interp.text)) + '</th></tr></tfoot>'
+                + '  </table>'
+
+                + '  <div class="sec-hdr">BAGIAN 3. KEPUTUSAN SIGN-OFF &amp; MASUKAN / KOMENTAR PENGUJI</div>'
+                + '  <table class="grid">'
+                + '    <tr><th width="26%">Keputusan Sign-Off</th><td>' + signLine + '</td></tr>'
+                + '    <tr><th>Hal yang Sudah Baik / Memudahkan</th><td>' + (isBlank ? blankRuled : esc(draft.baik || '-')) + '</td></tr>'
+                + '    <tr><th>Kendala / Bug / Ketidaksesuaian</th><td>' + (isBlank ? blankRuled : esc(draft.kendala || '-')) + '</td></tr>'
+                + '    <tr><th>Saran Perbaikan &amp; Komentar Tambahan</th><td>' + (isBlank ? blankRuled : esc(draft.saran || '-')) + '</td></tr>'
+                + '  </table>'
+
+                + '  <table style="width:100%; border-collapse:collapse; margin-top:16px;">'
+                + '    <tr>'
+                + '      <td width="50%" style="text-align:center; font-size:9pt;">Mengetahui,<br>Tim IT / Developer SIMRS RSJD<br><br><br><br><u><strong>( Rakhmat Dedi G / Tim IT )</strong></u></td>'
+                + '      <td width="50%" style="text-align:center; font-size:9pt;">Bandar Lampung, ' + (isBlank ? '.................... 20....' : esc(stampStr.split(' ')[0])) + '<br>Penguji / User Ruangan<br><br><br><br><u><strong>( ' + (isBlank ? '........................................' : esc(draft.tester || tester)) + ' )</strong></u></td>'
+                + '    </tr>'
+                + '  </table>'
+                + '</div></body></html>';
+        },
+
+        _openPrintOrFallback: function (html, title) {
+            var $ = global.jQuery;
+            var win = null;
+            try {
+                win = global.open('', '_blank');
+            } catch (e) {
+                win = null;
+            }
+            if (win) {
+                win.document.open();
+                win.document.write(html);
+                win.document.close();
+                return true;
+            }
+            if (!$) return false;
+            var modal = document.getElementById('modalPrintPreviewFallback');
+            if (!modal) {
+                $('body').append(
+                    '<div class="modal fade" id="modalPrintPreviewFallback" tabindex="-1" role="dialog" aria-hidden="true">'
+                    + '<div class="modal-dialog modal-lg" style="width:96%; max-width:1100px;">'
+                    + '  <div class="modal-content">'
+                    + '    <div class="modal-header" style="background:#0f172a; color:#fff;">'
+                    + '      <button type="button" class="close" data-dismiss="modal" style="color:#fff; opacity:1;"><span>&times;</span></button>'
+                    + '      <h4 class="modal-title" id="modalPrintPreviewTitle"><i class="fa fa-print"></i> Pratinjau Cetak Form UAT</h4>'
+                    + '    </div>'
+                    + '    <div class="modal-body" style="padding:0; background:#cbd5e1;">'
+                    + '      <iframe id="iframePrintPreviewFallback" title="Pratinjau Cetak" style="width:100%; height:76vh; border:none; display:block;"></iframe>'
+                    + '    </div>'
+                    + '    <div class="modal-footer" style="background:#f8fafc;">'
+                    + '      <button type="button" class="btn btn-success" id="btnPrintFromModalFallback"><i class="fa fa-print"></i> Cetak / Simpan PDF</button>'
+                    + '      <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>'
+                    + '    </div>'
+                    + '  </div>'
+                    + '</div></div>'
+                );
+                $(document).on('click', '#btnPrintFromModalFallback', function () {
+                    var ifr = document.getElementById('iframePrintPreviewFallback');
+                    if (ifr && ifr.contentWindow) ifr.contentWindow.print();
+                });
+            }
+            $('#modalPrintPreviewTitle').html('<i class="fa fa-print"></i> ' + esc(title || 'Pratinjau Cetak'));
+            var iframe = document.getElementById('iframePrintPreviewFallback');
+            if (iframe) iframe.srcdoc = html;
+            $('#modalPrintPreviewFallback').modal('show');
+            return true;
+        },
+
         renderPage: function ($container, opts) {
             var $ = global.jQuery;
             if (!$ || !$container || !$container.length) return;
@@ -110,11 +318,33 @@
             var kodeUji = (typeof cfg.getKodeUji === 'function') ? cfg.getKodeUji() : '-';
             var modulName = (typeof cfg.getModuleName === 'function') ? cfg.getModuleName() : 'SIMRS UAT';
             var savedList = (typeof cfg.getEvaluations === 'function') ? (cfg.getEvaluations() || []) : [];
+            var scenarios = (typeof cfg.getScenarios === 'function') ? (cfg.getScenarios() || []) : [];
+            var chkMap = (typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {};
 
             this._ratings = {};
             var self = this;
 
-            // Kelompokkan indikator berdasarkan dimensi
+            // --- BAGIAN 1: CHECKLIST SKENARIO UAT ---
+            var chkDone = scenarios.filter(function (s) { return chkMap[s.id] && chkMap[s.id].status === 'lulus'; }).length;
+            var chkPct = scenarios.length ? Math.round((chkDone / scenarios.length) * 100) : 0;
+            var catList = [];
+            scenarios.forEach(function (s) { if (catList.indexOf(s.kat) === -1) catList.push(s.kat); });
+
+            var scenRowsHtml = scenarios.map(function (sc) {
+                var rec = chkMap[sc.id] || { status: 'belum', note: '' };
+                return '<tr data-kat="' + esc(sc.kat) + '">'
+                    + '<td><strong>' + esc(sc.id) + '</strong><br><small class="text-muted">' + esc(sc.kat) + '</small></td>'
+                    + '<td><strong>' + esc(sc.judul) + '</strong><br><small class="text-muted">' + esc(sc.target) + '</small></td>'
+                    + '<td><select class="form-control input-sm js-uat-scen-status" data-id="' + esc(sc.id) + '">'
+                    + '  <option value="belum" ' + (rec.status === 'belum' ? 'selected' : '') + '>Belum Diuji</option>'
+                    + '  <option value="lulus" ' + (rec.status === 'lulus' ? 'selected' : '') + '>Lulus (PASS)</option>'
+                    + '  <option value="kendala" ' + (rec.status === 'kendala' ? 'selected' : '') + '>Ada Kendala (FAIL)</option>'
+                    + '</select></td>'
+                    + '<td><input type="text" class="form-control input-sm js-uat-scen-note" data-id="' + esc(sc.id) + '" value="' + esc(rec.note || '') + '" placeholder="Catatan penguji..."></td>'
+                    + '</tr>';
+            }).join('');
+
+            // --- BAGIAN 2: KUESIONER PENILAIAN LIKERT 1-5 ---
             var matrixRows = INDICATORS.map(function (ind, idx) {
                 var btnsHtml = LIKERT_LABELS.map(function (lk) {
                     return '<button type="button" class="btn btn-default btn-xs uat-likert-pill" data-code="' + ind.code + '" data-val="' + lk.val + '" title="' + esc(lk.label) + '">'
@@ -137,7 +367,6 @@
                     + '</label></div>';
             }).join('');
 
-            // Hitung rata-rata kolektif jika sudah ada evaluasi tersimpan
             var collectiveMean = 0;
             if (savedList.length > 0) {
                 var sumMean = savedList.reduce(function (acc, r) { return acc + Number(r.mean_score || 0); }, 0);
@@ -166,26 +395,67 @@
                     + '    <button type="button" class="btn btn-xs btn-default js-copy-eval-item" data-id="' + esc(rec.id_eval) + '"><i class="fa fa-copy"></i> Salin Berita Acara</button>'
                     + '  </div>'
                     + '</div></div>';
-            }).join('') : '<div class="callout callout-info" style="margin-bottom:0;"><h4>Belum Ada Penilaian UAT Tersimpan</h4><p>Silakan lengkapi skala Likert 1–5 dan kalimat komentar pada formulir di atas setelah mencoba seluruh alur simulasi.</p></div>';
+            }).join('') : '<div class="callout callout-info" style="margin-bottom:0;"><h4>Belum Ada Penilaian UAT Tersimpan</h4><p>Lengkapi Checklist di Bagian 1, lalu beri skor &amp; komentar pada Bagian 2–3.</p></div>';
 
             var html = '<div class="content-wrapper">'
                 + '<section class="content-header">'
-                + '  <h1>Evaluasi &amp; Feedback UAT <small>Standar Penilaian ISO/IEC 25010 &bull; EUCS &bull; SUS (Skala Likert 1–5)</small></h1>'
-                + '  <ol class="breadcrumb"><li><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> Home</a></li><li class="active">Evaluasi &amp; Feedback UAT</li></ol>'
+                + '  <h1>Checklist &amp; Evaluasi UAT Terpadu <small>' + esc(modulName) + ' (ISO/IEC 25010 &bull; EUCS &bull; SUS)</small></h1>'
+                + '  <ol class="breadcrumb"><li><a href="#" class="js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-dashboard"></i> Home</a></li><li class="active">Checklist &amp; Evaluasi UAT</li></ol>'
                 + '</section>'
                 + '<section class="content">'
+
+                // Toolbar Unduh & Cetak Form (Kondisi Kosong vs Terisi -> PDF / Word / Print Langsung)
+                + '<div class="box box-solid" style="border-top:3px solid #0f172a;">'
+                + '  <div class="box-body" style="background:#f8fafc; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">'
+                + '    <div>'
+                + '      <strong><i class="fa fa-download text-primary"></i> Unduh / Cetak Formulir Checklist, Kuesioner &amp; Masukan UAT:</strong><br>'
+                + '      <label class="radio-inline" style="margin-top:4px;"><input type="radio" name="uatExportFillMode" value="terisi" checked> <strong>Kondisi Terisi</strong> (Memuat jawaban saat ini)</label>'
+                + '      <label class="radio-inline" style="margin-top:4px;"><input type="radio" name="uatExportFillMode" value="kosong"> <strong>Kondisi Kosong</strong> (Blanko cetak untuk ditulis tangan)</label>'
+                + '    </div>'
+                + '    <div style="display:flex; gap:8px; flex-wrap:wrap;">'
+                + '      <button type="button" id="btnUatExportPdf" class="btn btn-danger btn-sm"><i class="fa fa-file-pdf-o"></i> Unduh PDF</button>'
+                + '      <button type="button" id="btnUatExportWord" class="btn btn-primary btn-sm"><i class="fa fa-file-word-o"></i> Unduh Word (.doc)</button>'
+                + '      <button type="button" id="btnUatPrintDirect" class="btn btn-success btn-sm"><i class="fa fa-print"></i> Print Langsung</button>'
+                + '    </div>'
+                + '  </div>'
+                + '</div>'
+
+                // BAGIAN 1: CHECKLIST SKENARIO PENGUJIAN UAT
+                + '<div class="box box-success" id="boxBagian1Checklist" style="border-top:3px solid #16a34a;">'
+                + '  <div class="box-header with-border">'
+                + '    <h3 class="box-title"><i class="fa fa-check-square-o"></i> Bagian 1. Checklist Skenario Pengujian UAT (' + scenarios.length + ' Skenario)</h3>'
+                + '    <div class="box-tools pull-right" style="display:flex; gap:8px; align-items:center;">'
+                + '      <select id="fltScenKategori" class="form-control input-sm" style="width:auto; display:inline-block;">'
+                + '        <option value="">Semua Kelompok (' + scenarios.length + ')</option>'
+                +          catList.map(function (c) { return '<option value="' + esc(c) + '">' + esc(c) + '</option>'; }).join('')
+                + '      </select>'
+                + '    </div>'
+                + '  </div>'
+                + '  <div class="box-body">'
+                + '    <div style="margin-bottom:10px;">'
+                + '      <div id="uatChecklistProgLabel" style="font-weight:700; margin-bottom:4px;">Progres Pengujian: ' + chkDone + ' / ' + scenarios.length + ' Skenario Lulus (' + chkPct + '%)</div>'
+                + '      <div class="progress progress-sm active" style="margin-bottom:0;"><div id="uatChecklistProgBar" class="progress-bar progress-bar-success progress-bar-striped" style="width:' + chkPct + '%"></div></div>'
+                + '    </div>'
+                + '    <div class="table-responsive"><table class="table table-bordered table-condensed table-striped" id="tableUnifiedChecklist" style="font-size:12.5px;">'
+                + '      <thead><tr class="bg-gray"><th width="16%">Kode</th><th width="44%">Skenario &amp; Panduan Uji</th><th width="16%">Status</th><th width="24%">Catatan Penguji</th></tr></thead>'
+                + '      <tbody>' + (scenRowsHtml || '<tr><td colspan="4" class="text-center text-muted">Belum ada skenario terdefinisi.</td></tr>') + '</tbody>'
+                + '    </table></div>'
+                + '  </div>'
+                + '</div>'
+
+                // BAGIAN 2: KUESIONER PENILAIAN SKALA LIKERT 1-5
                 + '<div class="row">'
                 + '  <div class="col-md-8">'
                 + '    <div class="box box-primary" style="border-top:3px solid #2563eb;">'
                 + '      <div class="box-header with-border">'
-                + '        <h3 class="box-title"><i class="fa fa-star-half-o"></i> Kuesioner Penilaian Kualitas &amp; Kepuasan Pengguna</h3>'
-                + '        <div class="box-tools pull-right"><button type="button" class="btn btn-xs btn-info js-fill-all-5" title="Isi cepat nilai 5 untuk pengujian">Isi Cepat (4-5)</button></div>'
+                + '        <h3 class="box-title"><i class="fa fa-star-half-o"></i> Bagian 2. Kuesioner Penilaian Kualitas &amp; Kepuasan (Skala Likert 1–5)</h3>'
+                + '        <div class="box-tools pull-right"><button type="button" class="btn btn-xs btn-info js-fill-all-5" title="Isi cepat nilai 4-5 untuk simulasi">Isi Cepat (4-5)</button></div>'
                 + '      </div>'
                 + '      <div class="box-body">'
-                + '        <div class="alert alert-info" style="padding:9px 12px; font-size:12.5px; margin-bottom:14px;">'
-                + '          <i class="fa fa-info-circle"></i> <strong>Identitas Penilai Aktif:</strong> Penguji <strong>' + esc(tester) + '</strong> &bull; Akun SIMRS: <strong>' + esc(acctInfo.accountLabel || '-') + '</strong> &bull; Role: <strong>' + esc(acctInfo.roleName || '-') + '</strong> (Layout: <code>' + esc(acctInfo.layoutMode || '-') + '</code>) &bull; Modul: <strong>' + esc(modulName) + '</strong>'
+                + '        <div class="alert alert-info" style="padding:9px 12px; font-size:12.5px; margin-bottom:12px;">'
+                + '          <i class="fa fa-user-circle"></i> <strong>Identitas Penilai Aktif:</strong> Penguji <strong>' + esc(tester) + '</strong> &bull; Akun: <strong>' + esc(acctInfo.accountLabel || '-') + '</strong> &bull; Role: <strong>' + esc(acctInfo.roleName || '-') + '</strong> (<code>' + esc(acctInfo.layoutMode || '-') + '</code>)'
                 + '        </div>'
-                + '        <p style="font-size:12px; color:#475569; margin-bottom:10px;"><strong>Keterangan Skala Likert:</strong> <code>1 = STS</code> (Sangat Tidak Setuju), <code>2 = TS</code> (Tidak Setuju), <code>3 = N</code> (Netral), <code>4 = S</code> (Setuju), <code>5 = SS</code> (Sangat Setuju).</p>'
+                + '        <p style="font-size:12px; color:#475569; margin-bottom:10px;"><strong>Skala Likert:</strong> <code>1 = STS</code>, <code>2 = TS</code>, <code>3 = N</code>, <code>4 = S</code>, <code>5 = SS</code>.</p>'
                 + '        <div class="table-responsive"><table class="table table-bordered table-hover" id="tableLikertUat">'
                 + '          <thead><tr style="background:#f8fafc;"><th>No</th><th>Dimensi &amp; Pernyataan Penilaian</th><th>Skor Pilihan (1–5)</th></tr></thead>'
                 + '          <tbody>' + matrixRows + '</tbody>'
@@ -219,9 +489,11 @@
                 + '    </div>'
                 + '  </div>'
                 + '</div>'
+
+                // BAGIAN 3: KEPUTUSAN SIGN-OFF & KOLOM KOMENTAR
                 + '<form id="formEvaluasiUatLengkap">'
                 + '<div class="box box-warning" style="border-top:3px solid #d97706;">'
-                + '  <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-pencil-square-o"></i> Keputusan Sign-Off &amp; Komentar Kualitatif Penguji</h3></div>'
+                + '  <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-pencil-square-o"></i> Bagian 3. Keputusan Sign-Off &amp; Kolom Input Kalimat Komentar</h3></div>'
                 + '  <div class="box-body">'
                 + '    <div class="form-group"><label>1. Keputusan Sign-Off / Kelayakan UAT <span class="text-danger">*</span></label>'
                 + '      <div class="row">' + signoffHtml + '</div>'
@@ -245,25 +517,25 @@
                 + '    <div class="row">'
                 + '      <div class="col-md-4 form-group">'
                 + '        <label><i class="fa fa-thumbs-up text-green"></i> Hal yang Sudah Baik / Memudahkan</label>'
-                + '        <textarea id="evalKomentarBaik" class="form-control" rows="4" placeholder="Tuliskan fitur atau tampilan yang sudah sesuai dan membantu kerja..."></textarea>'
+                + '        <textarea id="evalKomentarBaik" class="form-control" rows="4" placeholder="Tuliskan fitur atau tampilan yang sudah sesuai..."></textarea>'
                 + '      </div>'
                 + '      <div class="col-md-4 form-group">'
                 + '        <label><i class="fa fa-bug text-red"></i> Kendala / Bug / Ketidaksesuaian</label>'
-                + '        <textarea id="evalKomentarKendala" class="form-control" rows="4" placeholder="Tuliskan bug, istilah kurang pas, atau hambatan yang ditemukan..."></textarea>'
+                + '        <textarea id="evalKomentarKendala" class="form-control" rows="4" placeholder="Tuliskan bug, istilah kurang pas, atau hambatan..."></textarea>'
                 + '      </div>'
                 + '      <div class="col-md-4 form-group">'
                 + '        <label><i class="fa fa-lightbulb-o text-blue"></i> Saran Perbaikan &amp; Komentar Tambahan <span class="text-danger">*</span></label>'
-                + '        <textarea id="evalKomentarSaran" class="form-control" rows="4" placeholder="Tuliskan masukan kalimat komentar sebelum implementasi final..."></textarea>'
+                + '        <textarea id="evalKomentarSaran" class="form-control" rows="4" placeholder="Tuliskan kalimat komentar sebelum implementasi final..."></textarea>'
                 + '      </div>'
                 + '    </div>'
-                + '    <div id="evalSubmitStatusBox" class="alert" style="display:none;"></div>'
                 + '    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid #e2e8f0;">'
-                + '      <span class="text-muted" style="font-size:12px;"><i class="fa fa-shield"></i> Tersimpan di browser lokal' + (((global.SIMRS_UAT_FEEDBACK_CFG && global.SIMRS_UAT_FEEDBACK_CFG.appsScriptUrl) || (global.SIMRS_UAT_FEEDBACK_CONFIG && global.SIMRS_UAT_FEEDBACK_CONFIG.appsScriptUrl)) ? ' &amp; dikirim ke Google Sheet Tim IT.' : ' (siap disalin / dikirim saat URL Google Apps Script terpasang).') + '</span>'
+                + '      <span class="text-muted" style="font-size:12px;"><i class="fa fa-shield"></i> Tersimpan lokal &amp; tercatat pada audit partisipasi UAT (terpisah dari Catatan User Helpdesk produksi).</span>'
                 + '      <button type="submit" id="btnSubmitEvaluasiUat" class="btn btn-primary btn-lg"><i class="fa fa-paper-plane"></i> Simpan &amp; Kirim Penilaian UAT</button>'
                 + '    </div>'
                 + '  </div>'
                 + '</div>'
                 + '</form>'
+
                 + '<div class="box box-default">'
                 + '  <div class="box-header with-border"><h3 class="box-title"><i class="fa fa-history"></i> Riwayat Penilaian &amp; Komentar UAT Tersimpan (' + savedList.length + ')</h3></div>'
                 + '  <div class="box-body">' + histHtml + '</div>'
@@ -271,6 +543,83 @@
                 + '</section></div>';
 
             $container.html(html);
+
+            // Checklist event bindings
+            $('#fltScenKategori').on('change', function () {
+                var k = $(this).val();
+                $('#tableUnifiedChecklist tbody tr').each(function () {
+                    var rowK = $(this).data('kat');
+                    $(this).toggle(!k || rowK === k);
+                });
+            });
+            $container.on('change', '.js-uat-scen-status, .js-uat-scen-note', function () {
+                var id = $(this).data('id');
+                var st = $container.find('.js-uat-scen-status[data-id="' + id + '"]').val();
+                var nt = $container.find('.js-uat-scen-note[data-id="' + id + '"]').val();
+                if (typeof cfg.onChecklistChange === 'function') {
+                    cfg.onChecklistChange(id, st, nt);
+                }
+                var curMap = (typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {};
+                var doneCnt = scenarios.filter(function (s) { return curMap[s.id] && curMap[s.id].status === 'lulus'; }).length;
+                var pctVal = scenarios.length ? Math.round((doneCnt / scenarios.length) * 100) : 0;
+                $('#uatChecklistProgLabel').text('Progres Pengujian: ' + doneCnt + ' / ' + scenarios.length + ' Skenario Lulus (' + pctVal + '%)');
+                $('#uatChecklistProgBar').css('width', pctVal + '%');
+            });
+
+            // Export & Print handlers (Kosong vs Terisi -> PDF / Word / Print Langsung)
+            function selectedFillMode() {
+                return $('input[name="uatExportFillMode"]:checked').val() || 'terisi';
+            }
+            var safeMod = String(modulName || 'UAT').replace(/[^a-zA-Z0-9]+/g, '_');
+
+            $('#btnUatPrintDirect').on('click', function () {
+                var fm = selectedFillMode();
+                var printHtml = self._buildPrintableDocumentHtml(fm, false);
+                self._openPrintOrFallback(printHtml, 'Print Form UAT ' + modulName + ' (' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + ')');
+            });
+
+            $('#btnUatExportWord').on('click', function () {
+                var fm = selectedFillMode();
+                var wordHtml = self._buildPrintableDocumentHtml(fm, true);
+                var blob = new Blob(['\ufeff' + wordHtml], { type: 'application/msword;charset=utf-8' });
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = 'Form_UAT_' + safeMod + '_' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + '.doc';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
+            });
+
+            $('#btnUatExportPdf').on('click', function () {
+                var fm = selectedFillMode();
+                var htmlDoc = self._buildPrintableDocumentHtml(fm, false);
+                var filename = 'Form_UAT_' + safeMod + '_' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + '.pdf';
+                if (typeof global.html2pdf === 'function') {
+                    try {
+                        var parser = new DOMParser();
+                        var parsed = parser.parseFromString(htmlDoc, 'text/html');
+                        var sheetEl = parsed.getElementById('uatPrintableRoot');
+                        if (sheetEl) {
+                            var host = document.createElement('div');
+                            host.style.cssText = 'position:fixed; left:-9999px; top:0; width:820px; background:#fff;';
+                            host.appendChild(document.importNode(sheetEl, true));
+                            document.body.appendChild(host);
+                            global.html2pdf()
+                                .set({ margin: 8, filename: filename, image: { type: 'jpeg', quality: 0.96 }, html2canvas: { scale: 1.6, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } })
+                                .from(host.firstChild)
+                                .save()
+                                .then(function () { if (host.parentNode) host.parentNode.removeChild(host); })
+                                .catch(function () {
+                                    if (host.parentNode) host.parentNode.removeChild(host);
+                                    self._openPrintOrFallback(htmlDoc, 'Simpan PDF Form UAT (' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + ')');
+                                });
+                            return;
+                        }
+                    } catch (e) {}
+                }
+                self._openPrintOrFallback(htmlDoc, 'Simpan PDF Form UAT (' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + ')');
+            });
 
             function updateScoreBox() {
                 var sc = computeScores(self._ratings);
@@ -295,8 +644,7 @@
                 INDICATORS.forEach(function (ind, i) {
                     var v = (i % 3 === 0) ? 4 : 5;
                     self._ratings[ind.code] = v;
-                    var $btn = $container.find('.uat-likert-pill[data-code="' + ind.code + '"][data-val="' + v + '"]');
-                    $btn.trigger('click');
+                    $container.find('.uat-likert-pill[data-code="' + ind.code + '"][data-val="' + v + '"]').trigger('click');
                 });
             });
 
