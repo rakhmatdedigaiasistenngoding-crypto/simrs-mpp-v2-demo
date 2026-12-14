@@ -4,3 +4,4 @@
 *.secret.json
 .DS_Store
 Thumbs.db
+data/mpp_demo.local.json

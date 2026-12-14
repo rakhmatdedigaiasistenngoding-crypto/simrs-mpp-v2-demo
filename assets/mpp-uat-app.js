@@ -57,7 +57,8 @@
         state: null,
         masterById: {},
         kodeUji: '',
-        testerName: 'Penguji RSJ',
+        isLocalOpenMode: false,
+        testerName: 'Tim MPP',
         route: { page: 'dashboard', no_reg: '', tab: 'form_a', sub_label: '' },
         charts: { bulan: null, tahun: null, masalah: null },
         dtMpp: null,
@@ -74,12 +75,39 @@
             this._bindGlobalEvents();
 
             if (handoff && handoff.kode) {
-                this.testerName = handoff.tester || 'Penguji RSJ';
+                this.testerName = handoff.tester || 'Tim MPP';
                 this.unlockWithKode(handoff.kode, this.testerName, true);
-            } else {
-                $('#gateScreen').show();
-                $('#appShellWrap').hide();
+                return;
             }
+
+            // Coba mode lokal tanpa Kode Uji terlebih dahulu (hanya tersedia di XAMPP lokal)
+            fetch('data/mpp_demo.local.json', { cache: 'no-store' })
+                .then(function (resp) {
+                    if (!resp.ok) throw new Error('NO_LOCAL_OPEN_JSON');
+                    return resp.json();
+                })
+                .then(function (payload) {
+                    self.isLocalOpenMode = true;
+                    self.kodeUji = 'LOCAL-UAT';
+                    self._initFromPayload(payload);
+                    $('#gateScreen').hide();
+                    if (self.state.session_logged_in) {
+                        var activeA = global.MppAccountsEngine.getActiveAccount();
+                        if (activeA) self.testerName = activeA.display_name;
+                        $('#loginScreen').hide();
+                        $('#appShellWrap').show();
+                        self.renderAll();
+                    } else {
+                        $('#appShellWrap').hide();
+                        $('#loginScreen').show();
+                        self.renderLoginScreen();
+                    }
+                })
+                .catch(function () {
+                    $('#gateScreen').show();
+                    $('#loginScreen').hide();
+                    $('#appShellWrap').hide();
+                });
         },
 
         unlockWithKode: function (kode, tester, isAutoSso) {
@@ -276,7 +304,13 @@
             var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
             var $sel = $('#loginAccountSelect');
             if (!$sel.length) return;
-            $('#loginTesterBadge').text(this.testerName || 'Penguji RSJ');
+            if (this.isLocalOpenMode) {
+                $('#loginTesterBadge').text('Mode Lokal (Tanpa Kode Uji)');
+                $('#wrapBackToGate').hide();
+            } else {
+                $('#loginTesterBadge').text(this.testerName || 'Tim MPP');
+                $('#wrapBackToGate').show();
+            }
 
             var dokterOpts = [];
             var nonDokterOpts = [];
@@ -347,6 +381,11 @@
 
         loginAsAccount: function (acctKey) {
             this.state.session_logged_in = true;
+            var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
+            var found = accts.find(function (a) { return a.acct_key === acctKey; });
+            if (this.isLocalOpenMode && found) {
+                this.testerName = found.display_name;
+            }
             global.MppAccountsEngine.selectAccount(acctKey);
             $('#loginScreen').hide();
             $('#appShellWrap').show();
@@ -515,7 +554,7 @@
                 + '<button type="button" class="btn btn-xs btn-success js-open-uat-checklist"><i class="fa fa-check-square-o"></i> Checklist UAT (' + passedScen + '/' + totalScen + ')</button>'
                 + '<button type="button" class="btn btn-xs btn-warning js-open-uat-eval"><i class="fa fa-star-half-o"></i> Evaluasi &amp; Feedback UAT' + (evalCount ? ' (' + evalCount + ')' : '') + '</button>'
                 + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Simulasi</button>'
-                + '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>'
+                + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
                 + '</div>'
             );
         },
