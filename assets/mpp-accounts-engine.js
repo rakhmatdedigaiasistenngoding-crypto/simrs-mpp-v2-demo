@@ -368,14 +368,11 @@
                 + '<section class="content">'
                 +   unreadBanner
                 + '  <div class="callout callout-info" style="border-left:5px solid #605ca8; background:#f5f3ff !important; color:#1e1b4b !important;">'
-                + '    <div class="row" style="align-items:center; display:flex; flex-wrap:wrap;">'
-                + '      <div class="col-md-8">'
+                + '    <div class="row">'
+                + '      <div class="col-md-12">'
                 + '        <h4 style="margin-top:0; color:#4c1d95;"><i class="fa fa-stethoscope"></i> Selamat Datang di Portal Dokter SIMRS Jasmine</h4>'
                 + '        <p style="margin-bottom:6px;">Sesuai peran asli SIMRS, profesi <strong>Dokter</strong> masuk melalui <strong>Dashboard Dokter (Topnav Ungu)</strong> dengan akses unit <code>master_ruangan_dokter</code> dan menu <strong>MPP V2.1</strong> di bilah atas.</p>'
                 + '        <div>' + unitsHtml + '</div>'
-                + '      </div>'
-                + '      <div class="col-md-4 text-right" style="margin-top:8px;">'
-                + '        <button type="button" class="btn btn-primary btn-lg js-nav-action" data-nav="mpp_dashboard" style="background:#605ca8; border-color:#555299;"><i class="fa fa-stethoscope"></i> Buka Modul MPP V2.1 (' + mppAktifCount + ' Aktif)</button>'
                 + '      </div>'
                 + '    </div>'
                 + '  </div>'
@@ -385,19 +382,11 @@
                 + '    <div class="col-lg-4 col-xs-12"><div class="small-box bg-yellow"><div class="inner"><h3>11</h3><p>Pasien IGD</p></div><div class="icon"><i class="fa fa-medkit"></i></div></div></div>'
                 + '  </div>'
                 + '  <div class="row">'
-                + '    <div class="col-md-8"><div class="box box-info"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-hospital-o"></i> Informasi Ketersediaan Ruangan Rawat Inap</h3></div>'
+                + '    <div class="col-md-12"><div class="box box-info"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-hospital-o"></i> Informasi Ketersediaan Ruangan Rawat Inap</h3></div>'
                 + '      <div class="box-body no-padding"><div class="table-responsive"><table class="table table-striped table-hover">'
                 + '        <thead><tr><th style="width:35px;">#</th><th>Nama Ruangan</th><th>Kapasitas</th><th>Terisi</th><th>Tersedia</th></tr></thead>'
                 + '        <tbody>' + wardRows + '</tbody>'
                 + '      </table></div></div></div></div>'
-                + '    <div class="col-md-4">'
-                + '      <div class="box box-warning"><div class="box-header with-border"><h3 class="box-title"><i class="fa fa-check-square-o"></i> Checklist &amp; Evaluasi UAT</h3></div>'
-                + '        <div class="box-body">'
-                + '          <p style="font-size:13px;">Setelah menguji alur Dokter &amp; MPP v2.1, silakan isi checklist skenario UAT, kuesioner penilaian Likert 1–5, dan komentar (termasuk unduh PDF/Word/Print).</p>'
-                + '          <button type="button" class="btn btn-warning btn-block js-nav-action js-uat-only-tip" data-nav="uat_evaluation" data-toggle="tooltip" data-container="body" data-placement="top" title="Khusus Pengujian UAT: Menu ini hanya muncul saat simulasi/pengujian saja dan TIDAK akan muncul saat diterapkan di SIMRS produksi."><i class="fa fa-pencil-square-o"></i> Buka Checklist &amp; Evaluasi UAT</button>'
-                + '        </div>'
-                + '      </div>'
-                + '    </div>'
                 + '  </div>'
                 + '</section></div>';
         },
@@ -444,13 +433,10 @@
                 + '<section class="content">'
                 + (subLabel ? '<div class="alert alert-info"><i class="fa fa-mouse-pointer"></i> Anda mengklik submenu simulasi: <strong>' + esc(subLabel) + '</strong>. Halaman ini menampilkan peta akses profesi aktual dari SIMRS.</div>' : '')
                 + '<div class="box box-solid" style="border-top:3px solid #00a65a;"><div class="box-body">'
-                + '  <div class="row"><div class="col-md-8">'
+                + '  <div class="row"><div class="col-md-12">'
                 + '    <h4 style="margin-top:0;"><strong>' + esc(acct.display_name) + '</strong> <span class="label label-info">' + esc(acct.profesi) + '</span></h4>'
                 + '    <p style="margin-bottom:8px;">Role Aktif: <strong>' + esc(roleObj.nama_role) + '</strong> &bull; Mode Layout: <code>' + esc(this.getEffectiveLayoutMode()) + '</code> &bull; Skin: <code>' + esc(this.getEffectiveSkin()) + '</code></p>'
-                + '    <p class="text-muted" style="margin-bottom:0;">Pada mode ini, menu di Sidebar/Topnav otomatis menyesuaikan hak akses role aktif seperti sistem SIMRS Jasmine sesungguhnya.</p>'
-                + '  </div><div class="col-md-4 text-right" style="padding-top:10px;">'
-                + (hasMpp ? '<button type="button" class="btn btn-primary btn-sm js-nav-action" data-nav="mpp_dashboard"><i class="fa fa-stethoscope"></i> Buka Modul MPP V2.1</button> ' : '<span class="label label-danger">Akun Tidak Memiliki Role MPP</span> ')
-                + ((acct.roles || []).length > 1 ? '<button type="button" class="btn btn-warning btn-sm js-open-role-switch"><i class="fa fa-exchange"></i> Beralih Role</button>' : '')
+                + '    <p class="text-muted" style="margin-bottom:0;">Pada mode ini, menu di Sidebar/Topnav otomatis menyesuaikan hak akses role aktif seperti sistem SIMRS Jasmine sesungguhnya. Gunakan menu <strong>Hak Akses User / Beralih Role</strong> di bilah atas kanan untuk berpindah ke role lain.</p>'
                 + '  </div></div>'
                 + '</div></div>'
                 + menuCards
