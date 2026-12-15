@@ -291,6 +291,7 @@
                 .catch(function (err) {
                     $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
                     if (isAutoSso) {
+                        $('#gateSuccessBox').hide().empty();
                         $('#appShellWrap').hide();
                         $('#loginScreen').show();
                         $('#loginAccountWrap').hide();
@@ -489,6 +490,15 @@
             $('#gateKodeWrap').hide();
             $('#gateKodeInput').prop('required', false);
             $('#gateError').hide();
+            if (!this.isLocalOpenMode) {
+                var sesTxt = this.activeSessionTitle ? ('Sesi aktif: <strong>' + esc(this.activeSessionTitle) + '</strong>. ') : '';
+                $('#gateSuccessBox').html(
+                    '<i class="fa fa-check-circle"></i> <strong>Kode Uji Berhasil Diverifikasi!</strong> ' + sesTxt
+                    + '<div style="margin-top:4px;">Langkah berikutnya: pilih <strong>Nama Petugas MPP</strong> di bawah ini, lalu klik tombol <strong>Masuk Simulasi UAT MPP v2.1</strong> untuk masuk ke halaman UAT.</div>'
+                ).show();
+            } else {
+                $('#gateSuccessBox').hide().empty();
+            }
             $('#loginAccountWrap').show();
 
             var dokterOpts = [];
@@ -754,6 +764,18 @@
                 if (global.SimrsUatEvaluationForm) {
                     var fbCfgRef = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
                     global.SimrsUatEvaluationForm.renderPage($('#simrsMainContent'), {
+                        homeNav: 'mpp_dashboard',
+                        onExit: function () {
+                            var a = global.MppAccountsEngine.getActiveAccount();
+                            self.route = {
+                                page: (a && (a.is_dokter || a.default_landing_page === 'dokter_dashboard')) ? 'dokter_dashboard' : 'dashboard',
+                                no_reg: '',
+                                tab: 'form_a',
+                                sub_label: ''
+                            };
+                            self.renderAll();
+                            $('html, body, .wrapper').scrollTop(0);
+                        },
                         getTesterName: function () { return self.testerName; },
                         getKodeUji: function () { return self.isLocalOpenMode ? self.kodeUji : '-'; },
                         getModuleName: function () { return 'SIMRS Modul MPP v2.1'; },
@@ -871,7 +893,13 @@
             var $bar = $('#uatSimBar');
 
             var modeText = mode === 'topnav' ? 'Topnav Ungu' : 'Sidebar Hijau';
-            var dateBadge = offset === 0 ? 'Tgl Sim: Hari Ini (' + fmtDmy(this.getSimTodayYmd()) + ')' : 'Tgl Sim: +' + offset + ' Hari (' + fmtDmy(this.getSimTodayYmd()) + ')';
+            var dateCenterLabel = fmtDmy(this.getSimTodayYmd()) + (offset === 0 ? '' : (' (' + (offset > 0 ? '+' : '') + offset + 'h)'));
+            var dayBtnCls = offset !== 0 ? 'btn-warning' : 'btn-default';
+            var dateStepperHtml = '<div class="btn-group btn-group-xs uat-sim-date-stepper" role="group" aria-label="Navigasi Tanggal Simulasi">'
+                + '<button type="button" class="btn btn-xs ' + dayBtnCls + ' js-sim-day-prev" title="Mundur 1 hari tanggal simulasi"><i class="fa fa-chevron-left"></i></button>'
+                + '<button type="button" class="btn btn-xs ' + dayBtnCls + ' js-sim-day-reset" title="Tanggal Simulasi aktif (klik untuk kembali ke Hari Ini)"><i class="fa fa-calendar"></i> ' + esc(dateCenterLabel) + '</button>'
+                + '<button type="button" class="btn btn-xs ' + dayBtnCls + ' js-sim-day-next" title="Maju 1 hari tanggal simulasi (uji beda hari)"><i class="fa fa-chevron-right"></i></button>'
+                + '</div>';
             var totalScen = (this.seedPayload && this.seedPayload.uat_scenarios) ? this.seedPayload.uat_scenarios.length : 0;
             var passedScen = 0;
             Object.keys(this.state.uat_checklist || {}).forEach(function (k) {
@@ -889,8 +917,7 @@
                     + '</div>'
                     + '<div class="uat-sim-right">'
                     + evalBtnHtml
-                    + '<button type="button" class="btn btn-xs ' + (offset > 0 ? 'btn-warning' : 'btn-default') + ' js-toggle-sim-day" title="Geser tanggal simulasi +1 hari untuk uji Append Form A Hal 2 Beda Hari">'
-                    + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
+                    + dateStepperHtml
                     + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Data Uji</button>'
                     + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
                     + '</div>'
@@ -900,8 +927,7 @@
                     '<div class="uat-sim-left">'
                     + '<span class="uat-pill" style="background:#7c3aed; border-color:#a78bfa; font-weight:700;"><i class="fa fa-flask"></i> ADMIN UAT LOKAL (0% PII)</span>'
                     + '<span class="uat-pill"><i class="fa fa-user-md"></i> <strong>' + esc(acct ? acct.display_name : this.testerName) + '</strong> &bull; ' + esc(roleObj ? roleObj.nama_role : '-') + ' (' + esc(modeText) + ')</span>'
-                    + '<button type="button" class="btn btn-xs ' + (offset > 0 ? 'btn-warning' : 'btn-default') + ' js-toggle-sim-day" title="Geser tanggal simulasi +1 hari untuk uji Append Form A Hal 2 Beda Hari">'
-                    + '<i class="fa fa-calendar-plus-o"></i> ' + esc(dateBadge) + '</button>'
+                    + dateStepperHtml
                     + '</div>'
                     + '<div class="uat-sim-right">'
                     + evalBtnHtml
@@ -2901,9 +2927,20 @@
                 self.route = { page: 'uat_evaluation', no_reg: '', tab: 'form_a', sub_label: '' };
                 self.renderAll();
             });
-            $(document).on('click', '.js-toggle-sim-day', function () {
+            $(document).on('click', '.js-sim-day-prev', function () {
                 var cur = Number(self.state.sim_date_offset_days || 0);
-                self.state.sim_date_offset_days = (cur >= 3) ? 0 : (cur + 1);
+                self.state.sim_date_offset_days = Math.max(-7, cur - 1);
+                self._saveState();
+                self.renderAll();
+            });
+            $(document).on('click', '.js-sim-day-next', function () {
+                var cur = Number(self.state.sim_date_offset_days || 0);
+                self.state.sim_date_offset_days = Math.min(14, cur + 1);
+                self._saveState();
+                self.renderAll();
+            });
+            $(document).on('click', '.js-sim-day-reset', function () {
+                self.state.sim_date_offset_days = 0;
                 self._saveState();
                 self.renderAll();
             });
@@ -2917,6 +2954,7 @@
                 global.SimrsUatClient.clearSessionHandoffAndRedirect(function () {
                     self.state.session_logged_in = false;
                     self._saveState();
+                    $('#gateSuccessBox').hide().empty();
                     $('#appShellWrap').hide();
                     $('#loginScreen').show();
                     $('#loginAccountWrap').hide();
@@ -3119,12 +3157,33 @@
                 }
             });
 
-            // Back To Top (Rule #33)
-            $(window).on('scroll', function () {
-                if ($(this).scrollTop() > 240) $('#btnBackToTop').css('display', 'flex');
+            // Back To Top (Rule #33 — defense-in-depth: window + capture + body + .wrapper)
+            function _toggleMppBackToTop() {
+                var topPos = Math.max(
+                    global.scrollY || global.pageYOffset || 0,
+                    $(window).scrollTop() || 0,
+                    document.documentElement.scrollTop || 0,
+                    document.body.scrollTop || 0,
+                    $('.wrapper').scrollTop() || 0,
+                    $('.content-wrapper').scrollTop() || 0
+                );
+                if (topPos > 160) $('#btnBackToTop').css('display', 'flex');
                 else $('#btnBackToTop').hide();
+            }
+            global.addEventListener('scroll', _toggleMppBackToTop, { passive: true });
+            document.addEventListener('scroll', _toggleMppBackToTop, { capture: true, passive: true });
+            $(document.body).on('scroll', _toggleMppBackToTop);
+            $('.wrapper').on('scroll', _toggleMppBackToTop);
+            _toggleMppBackToTop();
+            $('#btnBackToTop').on('click', function () {
+                if ((global.scrollY || global.pageYOffset || 0) > 0 && typeof global.scrollTo === 'function') {
+                    try { global.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { global.scrollTo(0, 0); }
+                }
+                var $scrollTargets = $('body, html, .wrapper, .content-wrapper').filter(function () {
+                    return ($(this).scrollTop() || 0) > 0;
+                });
+                if ($scrollTargets.length) $scrollTargets.animate({ scrollTop: 0 }, 260);
             });
-            $('#btnBackToTop').on('click', function () { $('html, body').animate({ scrollTop: 0 }, 260); });
         }
     };
 

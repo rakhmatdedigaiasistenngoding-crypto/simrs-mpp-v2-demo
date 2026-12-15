@@ -450,6 +450,7 @@
                 + '      <button type="button" id="btnUatExportPdf" class="btn btn-danger btn-sm"><i class="fa fa-file-pdf-o"></i> Unduh PDF</button>'
                 + '      <button type="button" id="btnUatExportWord" class="btn btn-primary btn-sm"><i class="fa fa-file-word-o"></i> Unduh Word (.doc)</button>'
                 + '      <button type="button" id="btnUatPrintDirect" class="btn btn-success btn-sm"><i class="fa fa-print"></i> Print Langsung</button>'
+                + '      <button type="button" id="btnUatEvalExitTop" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> Keluar / Kembali ke UAT</button>'
                 + '    </div>'
                 + '  </div>'
                 + '</div>'
@@ -569,7 +570,10 @@
                 + '    </div>'
                 + '    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px solid #e2e8f0;">'
                 + '      <span class="text-muted" style="font-size:12px;"><i class="fa fa-shield"></i> Tersimpan lokal &amp; tercatat pada audit partisipasi UAT (terpisah dari Catatan User Helpdesk produksi).</span>'
-                + '      <button type="submit" id="btnSubmitEvaluasiUat" class="btn btn-primary btn-lg"><i class="fa fa-paper-plane"></i> Simpan &amp; Kirim Penilaian UAT</button>'
+                + '      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">'
+                + '        <button type="button" id="btnUatEvalCancelBottom" class="btn btn-default btn-lg"><i class="fa fa-times"></i> Batal</button>'
+                + '        <button type="submit" id="btnSubmitEvaluasiUat" class="btn btn-primary btn-lg"><i class="fa fa-paper-plane"></i> Simpan &amp; Kirim Penilaian UAT</button>'
+                + '      </div>'
                 + '    </div>'
                 + '  </div>'
                 + '</div>'
@@ -632,6 +636,17 @@
                 var fm = selectedFillMode();
                 var printHtml = self._buildPrintableDocumentHtml(fm, false);
                 self._openPrintOrFallback(printHtml, 'Print Form UAT ' + modulName + ' (' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + ')');
+            });
+
+            $('#btnUatEvalExitTop, #btnUatEvalCancelBottom').on('click', function () {
+                if (typeof cfg.onExit === 'function') {
+                    cfg.onExit();
+                    return;
+                }
+                var homeNav = cfg.homeNav || 'mpp_dashboard';
+                var $navEl = $('.js-nav-action[data-nav="' + homeNav + '"]').first();
+                if ($navEl.length) $navEl.trigger('click');
+                $('html, body, .wrapper').scrollTop(0);
             });
 
             $('#btnUatExportWord').on('click', function () {
