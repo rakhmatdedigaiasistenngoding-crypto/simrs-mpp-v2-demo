@@ -20,11 +20,48 @@
         onChangeCallback: null,
         onNavigateCallback: null,
 
+        isInternalDevRole: function (roleName) {
+            return /(SANDBOX|DEVELOPER|PROGRAMMER)/i.test(String(roleName || ''));
+        },
+
+        _filterUserRoles: function (roles, layoutMode) {
+            var self = this;
+            var clean = (Array.isArray(roles) ? roles : []).filter(function (r) {
+                var rName = (typeof r === 'string') ? r : (r && r.nama_role ? r.nama_role : '');
+                return rName && !self.isInternalDevRole(rName);
+            });
+            if (!clean.length) {
+                clean.push({
+                    nama_role: 'ADMINISTRATOR SIMRS',
+                    layout_type: layoutMode || 'sidebar',
+                    dashboard_url: 'content/',
+                    menus: []
+                });
+            }
+            return clean;
+        },
+
         init: function (cfg) {
-            this.accounts = Array.isArray(cfg.accounts) ? cfg.accounts : [];
-            this.roleCatalog = Array.isArray(cfg.roleCatalog) ? cfg.roleCatalog : [];
+            var self = this;
+            var rawAccts = Array.isArray(cfg.accounts) ? cfg.accounts : [];
+            var rawCat = Array.isArray(cfg.roleCatalog) ? cfg.roleCatalog : [];
+            this.roleCatalog = rawCat.filter(function (rc) {
+                return rc && !self.isInternalDevRole(rc.nama_role);
+            });
+            this.accounts = rawAccts.map(function (a) {
+                var clone = JSON.parse(JSON.stringify(a || {}));
+                clone.roles = self._filterUserRoles(clone.roles, clone.default_layout_mode);
+                clone.is_multi_role = clone.roles.length > 1;
+                if (clone.default_active_role && self.isInternalDevRole(clone.default_active_role)) {
+                    clone.default_active_role = clone.roles[0].nama_role;
+                }
+                if (clone.role_utama && self.isInternalDevRole(clone.role_utama)) {
+                    clone.role_utama = clone.roles[0].nama_role;
+                }
+                return clone;
+            });
             this.activeAcctKey = cfg.activeAcctKey || (this.accounts[0] ? this.accounts[0].acct_key : '');
-            this.activeRoleName = cfg.activeRoleName || 'MANAJEMEN PELAYANAN PASIEN V2.1';
+            this.activeRoleName = (cfg.activeRoleName && !this.isInternalDevRole(cfg.activeRoleName)) ? cfg.activeRoleName : 'MANAJEMEN PELAYANAN PASIEN V2.1';
             this.onChangeCallback = cfg.onChange || null;
             this.onNavigateCallback = cfg.onNavigate || null;
             this._ensureValidSelection();
@@ -461,7 +498,7 @@
             var groups = {
                 dokter: { title: 'Profesi Dokter MPP (Mode Topnav Ungu)', items: [] },
                 apoteker: { title: 'Profesi Apoteker MPP (Mode Sidebar Hijau)', items: [] },
-                perawat: { title: 'Profesi Perawat & Developer MPP (Mode Sidebar Hijau)', items: [] },
+                perawat: { title: 'Profesi Perawat & Tenaga Kesehatan MPP (Mode Sidebar Hijau)', items: [] },
                 custom: { title: 'Akun Simulasi Kustom (Pengaturan Mandiri)', items: [] }
             };
             this.accounts.forEach(function (a) {
