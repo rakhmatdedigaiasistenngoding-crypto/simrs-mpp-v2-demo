@@ -24,28 +24,43 @@
             <small style="color:#cbd5e1;">Manajemen Pelayanan Pasien &bull; SIMRS Jasmine RSJD Provinsi Lampung</small>
         </div>
         <div class="demo-gate-body">
-            <div class="demo-security-note">
-                <i class="fa fa-shield"></i>
-                <strong>Privasi &amp; Keamanan Aktif (0% PII):</strong> Dataset simulasi memakai data pasien fiktif (<code>Pasien Uji-XXXXX</code>, tanpa <code>tgl_lahir</code> &amp; <code>NIK</code>). Pilih <strong>Nama Petugas MPP</strong> untuk masuk &mdash; tampilan layout &amp; menu otomatis menyesuaikan peran Anda.
+            <div class="demo-security-note" id="gateSecurityNote">
+                <i class="fa fa-info-circle text-primary"></i>
+                <strong>Panduan Masuk UAT MPP v2.1 (Data Simulasi):</strong> Data pasien &amp; petugas di sini adalah data contoh (bukan data pasien asli).<br>
+                <strong>Langkah 1:</strong> Masukkan <strong>Kode Uji Sesi</strong> yang dibagikan oleh <strong>Tim IT</strong> di pesan WhatsApp, lalu klik tombol di bawah.
+                <div style="margin-top:4px; font-size:11.5px; color:#475569;">Setelah kode berhasil, Anda akan mengisi <strong>Nama &amp; Unit Kerja</strong> lalu bebas memilih/mengganti <strong>Akun Simulasi Profesi</strong> sebelum memberi penilaian <strong>Evaluasi UAT</strong>.</div>
             </div>
             <form id="formSimrsLogin">
                 <div id="gateSuccessBox" class="alert alert-success" style="display:none; padding:9px 12px; font-size:12.5px; margin-bottom:12px;"></div>
-                <div class="form-group" id="loginAccountWrap">
-                    <label for="loginAccountSelect">Nama Petugas MPP</label>
-                    <select id="loginAccountSelect" class="form-control"></select>
+                <div id="loginAccountWrap">
+                    <div class="row" id="loginTesterIdentityWrap">
+                        <div class="col-sm-6 form-group">
+                            <label for="loginTesterName">Nama Anda <span class="text-danger">*</span></label>
+                            <input type="text" id="loginTesterName" class="form-control" maxlength="120" placeholder="Boleh nama asli / lengkap / panggilan / inisial" autocomplete="off">
+                        </div>
+                        <div class="col-sm-6 form-group">
+                            <label for="loginTesterUnit">Unit / Ruangan Kerja <span class="text-danger">*</span></label>
+                            <input type="text" id="loginTesterUnit" class="form-control" maxlength="150" placeholder="Mis. R. Kutilang / IGD / Farmasi" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="loginAccountSelect">Pilih Akun / Profesi Simulasi <small class="text-muted">(bebas pilih &amp; bisa ganti-ganti)</small></label>
+                        <select id="loginAccountSelect" class="form-control"></select>
+                    </div>
                 </div>
                 <div class="form-group" id="gateKodeWrap" style="display:none;">
-                    <label for="gateKodeInput">Kode Uji MPP</label>
+                    <label for="gateKodeInput"><i class="fa fa-key"></i> Kode Uji Sesi (dari WhatsApp Tim IT)</label>
                     <div class="input-group">
-                        <input type="password" id="gateKodeInput" class="form-control" placeholder="Masukkan Kode Uji (mis. MPP261201-XXXX)" autocomplete="off" style="text-transform:uppercase;">
+                        <input type="password" id="gateKodeInput" class="form-control" placeholder="Contoh: MPP161226-XXXX" autocomplete="off" style="text-transform:uppercase;">
                         <span class="input-group-btn">
                             <button type="button" id="btnGateToggleKode" class="btn btn-default" title="Tampilkan/Sembunyikan Kode Uji"><i class="fa fa-eye"></i></button>
                         </span>
                     </div>
+                    <p class="help-block" style="font-size:11.5px; margin-bottom:0;">Masukkan kode 14 karakter dari pesan undangan WA Tim IT, lalu klik tombol di bawah untuk membuka sesi uji coba.</p>
                 </div>
                 <div id="gateError" class="alert alert-danger" style="display:none; padding:9px 12px; font-size:12.5px;"></div>
                 <button type="submit" id="btnSimLogin" class="btn btn-primary btn-block" style="font-weight:700; padding:10px; font-size:14px;">
-                    <i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1
+                    <i class="fa fa-unlock-alt"></i> Buka Sesi UAT
                 </button>
             </form>
             <div style="text-align:center; font-size:11.5px; color:#64748b; margin-top:14px; padding-top:10px; border-top:1px solid #f1f5f9;">
@@ -334,13 +349,13 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 
-<script src="assets/uat-crypto-client.js?v=2026121515"></script>
-<script src="assets/uat-feedback-widget.js?v=2026121515"></script>
-<script src="assets/simrs_rich_pill_editor.js?v=2026121515"></script>
-<script src="assets/feedback-config.js?v=2026121515"></script>
-<script src="assets/uat-evaluation-form.js?v=2026121515"></script>
-<script src="assets/mpp-accounts-engine.js?v=2026121517"></script>
-<script src="assets/mpp-print-engine.js?v=2026121515"></script>
-<script src="assets/mpp-uat-app.js?v=2026121516"></script>
+<script src="assets/uat-crypto-client.js?v=2026121601"></script>
+<script src="assets/uat-feedback-widget.js?v=2026121601"></script>
+<script src="assets/simrs_rich_pill_editor.js?v=2026121601"></script>
+<script src="assets/feedback-config.js?v=2026121601"></script>
+<script src="assets/uat-evaluation-form.js?v=2026121601"></script>
+<script src="assets/mpp-accounts-engine.js?v=2026121601"></script>
+<script src="assets/mpp-print-engine.js?v=2026121601"></script>
+<script src="assets/mpp-uat-app.js?v=2026121601"></script>
 </body>
 </html>

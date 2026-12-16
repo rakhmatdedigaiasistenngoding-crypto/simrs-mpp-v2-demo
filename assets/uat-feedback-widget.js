@@ -11,12 +11,18 @@
         opts = opts || {};
 
         $(document).on('click', opts.openTriggerSelector || '.js-open-feedback', function () {
-            var tester = (typeof opts.getTesterName === 'function') ? opts.getTesterName() : '';
+            var tester = (typeof opts.getTesterName === 'function') ? String(opts.getTesterName() || '').trim() : '';
+            var unit = (typeof opts.getTesterUnit === 'function') ? String(opts.getTesterUnit() || '').trim() : '';
+            if ((!tester || !unit) && global.SimrsUatClient && typeof global.SimrsUatClient.readTesterIdentity === 'function') {
+                var id = global.SimrsUatClient.readTesterIdentity();
+                if (!tester) tester = id.name || '';
+                if (!unit) unit = id.unit || '';
+            }
             var kode = (typeof opts.getKodeUji === 'function') ? opts.getKodeUji() : '';
             var tabLbl = (typeof opts.getActiveTabLabel === 'function') ? opts.getActiveTabLabel() : '-';
             var periodLbl = (typeof opts.getPeriodLabel === 'function') ? opts.getPeriodLabel() : '-';
 
-            $('#fbTesterName').val(tester);
+            $('#fbTesterName').val(tester + (unit ? (' (' + unit + ')') : ''));
             $('#fbKodeUji').val(kode || '-');
             $('#fbKonteks').val(tabLbl + ' | ' + periodLbl);
             $('#fbResultBox').hide().removeClass('alert-success alert-info alert-warning alert-danger');
@@ -30,9 +36,18 @@
             var acctKey = (typeof opts.getAcctKey === 'function') ? opts.getAcctKey() : '';
             var dispLbl = (typeof opts.getDisplayLabel === 'function') ? opts.getDisplayLabel() : '';
             var ingestTok = (typeof opts.getIngestToken === 'function') ? opts.getIngestToken() : '';
+            var testerName = (typeof opts.getTesterName === 'function') ? String(opts.getTesterName() || '').trim() : '';
+            var testerUnit = (typeof opts.getTesterUnit === 'function') ? String(opts.getTesterUnit() || '').trim() : '';
+            if ((!testerName || !testerUnit) && global.SimrsUatClient && typeof global.SimrsUatClient.readTesterIdentity === 'function') {
+                var idCur = global.SimrsUatClient.readTesterIdentity();
+                if (!testerName) testerName = idCur.name || '';
+                if (!testerUnit) testerUnit = idCur.unit || '';
+            }
 
             var payload = {
-                tester: isOnline ? (dispLbl || 'Penguji RSJ') : ($.trim($('#fbTesterName').val()) || 'Penguji RSJ'),
+                tester: (testerName ? (testerName + (testerUnit ? (' (' + testerUnit + ')') : '')) : '') || $.trim($('#fbTesterName').val()) || dispLbl || 'Penguji RSJ',
+                tester_name: testerName,
+                tester_unit: testerUnit,
                 modul: cfg.modul || 'simrs-uat-demo',
                 tab_aktif: (typeof opts.getActiveTabLabel === 'function') ? opts.getActiveTabLabel() : '-',
                 periode: (typeof opts.getPeriodLabel === 'function') ? opts.getPeriodLabel() : '-',
@@ -66,6 +81,8 @@
                     session_id: (typeof opts.getSessionId === 'function' ? opts.getSessionId() : '') || '',
                     acct_key: acctKey,
                     display_label_uat: dispLbl || payload.tester,
+                    tester_name: testerName,
+                    tester_unit: testerUnit,
                     kategori_fokus: payload.kategori,
                     komentar_saran: '[' + payload.tab_aktif + '] ' + payload.catatan,
                     source_env: 'online'

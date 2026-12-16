@@ -91,12 +91,13 @@
     }
 
     function buildSummaryText(rec) {
+        var whoLabel = (rec.tester || '-') + (rec.tester_unit ? (' [' + rec.tester_unit + ']') : '');
         var lines = [
             '=== BERITA ACARA EVALUASI UAT SIMRS RSJD LAMPUNG ===',
             'Modul       : ' + (rec.modul || '-'),
             'Waktu       : ' + (rec.created_at || '-'),
-            'Nama Penguji: ' + (rec.tester || '-') + ' (' + (rec.account_label || '-') + ')',
-            'Role/Layout : ' + (rec.role_name || '-') + ' [' + (rec.layout_mode || '-') + ']',
+            'Nama Penguji: ' + whoLabel,
+            'Akun Uji    : ' + (rec.account_label || '-') + ' | Role: ' + (rec.role_name || '-') + ' [' + (rec.layout_mode || '-') + ']',
             'Skor Rata2  : ' + rec.mean_score + ' / 5.00 (' + rec.pct_score + '%) — ' + rec.readiness_label,
             'Sign-Off    : ' + rec.signoff_label,
             'Fokus       : ' + (rec.kategori_fokus || 'Umum'),
@@ -127,7 +128,8 @@
             var signVal = $('input[name="uatSignoffDecision"]:checked').val() || (latestSaved ? latestSaved.signoff_decision : '');
             var signMeta = SIGNOFF_OPTIONS.find(function (s) { return s.val === signVal; }) || null;
             return {
-                tester: $.trim($('#evalNamaPengujiInput').val()) || (latestSaved ? latestSaved.tester : ''),
+                tester: $.trim($('#evalNamaPengujiInput').val()) || (latestSaved ? (latestSaved.tester_name || latestSaved.tester) : ''),
+                testerUnit: $.trim($('#evalUnitPengujiInput').val()) || (latestSaved ? (latestSaved.tester_unit || '') : ''),
                 ratings: draftRatings,
                 scores: computeScores(draftRatings),
                 signVal: signVal,
@@ -144,10 +146,11 @@
             var isBlank = (fillMode === 'kosong');
             var scenarios = (typeof cfg.getScenarios === 'function') ? (cfg.getScenarios() || []) : [];
             var chkMap = (typeof cfg.getChecklistMap === 'function') ? (cfg.getChecklistMap() || {}) : {};
-            var tester = (typeof cfg.getTesterName === 'function') ? cfg.getTesterName() : 'Penguji UAT';
+            var tester = (typeof cfg.getTesterName === 'function') ? cfg.getTesterName() : '';
+            var testerUnit = (typeof cfg.getTesterUnit === 'function') ? cfg.getTesterUnit() : '';
             var acctInfo = (typeof cfg.getAccountSummary === 'function') ? cfg.getAccountSummary() : {};
             var modulName = (typeof cfg.getModuleName === 'function') ? cfg.getModuleName() : 'SIMRS UAT';
-            var draft = isBlank ? { ratings: {}, scores: computeScores({}), signVal: '', signLabel: '', baik: '', kendala: '', saran: '' } : this._captureCurrentDraft();
+            var draft = isBlank ? { tester: '', testerUnit: '', ratings: {}, scores: computeScores({}), signVal: '', signLabel: '', baik: '', kendala: '', saran: '' } : this._captureCurrentDraft();
 
             var baseHref = getBaseHref();
             var now = new Date();
@@ -239,7 +242,7 @@
                 + '  <div class="kop-line"></div>'
                 + '  <table class="grid">'
                 + '    <tr><th width="20%">Modul Diuji</th><td width="30%"><strong>' + esc(modulName) + '</strong></td><th width="20%">Tanggal Uji</th><td width="30%">' + (isBlank ? '_____ / _____ / 20____' : esc(stampStr)) + '</td></tr>'
-                + '    <tr><th>Nama Penguji</th><td>' + (isBlank ? '................................................' : esc(draft.tester || tester)) + '</td><th>Profesi / Akun</th><td>' + (isBlank ? '................................................' : esc(acctInfo.accountLabel || '-')) + '</td></tr>'
+                + '    <tr><th>Nama Penguji</th><td>' + (isBlank ? '................................................' : esc((draft.tester || tester || '-') + ((draft.testerUnit || testerUnit) ? (' (' + (draft.testerUnit || testerUnit) + ')') : ''))) + '</td><th>Akun Simulasi Diuji</th><td>' + (isBlank ? '................................................' : esc(acctInfo.accountLabel || '-')) + '</td></tr>'
                 + '    <tr><th>Peran &amp; Tampilan</th><td>' + (isBlank ? '................................................' : esc((acctInfo.roleName || '-') + ' [' + (acctInfo.layoutMode || '-') + ']')) + '</td><th>Jenis Formulir</th><td><strong>' + (isBlank ? 'FORM KOSONG (MANUAL)' : 'FORM TERISI (Berhasil: ' + doneChkCount + '/' + scenarios.length + ')') + '</strong></td></tr>'
                 + '  </table>'
 
@@ -327,10 +330,17 @@
             var cfg = opts || this._opts || {};
             this._opts = cfg;
 
-            var tester = (typeof cfg.getTesterName === 'function') ? cfg.getTesterName() : 'Penguji UAT';
+            var rawTester = (typeof cfg.getTesterName === 'function') ? String(cfg.getTesterName() || '').trim() : '';
+            var rawUnit = (typeof cfg.getTesterUnit === 'function') ? String(cfg.getTesterUnit() || '').trim() : '';
+            var storedId = (global.SimrsUatClient && typeof global.SimrsUatClient.readTesterIdentity === 'function')
+                ? global.SimrsUatClient.readTesterIdentity()
+                : { name: '', unit: '' };
+            var isGenericName = !rawTester || /^(Tim MPP|Penguji UAT|Penguji RSJ)$/i.test(rawTester);
+            var effectiveTester = (!isGenericName ? rawTester : '') || storedId.name || '';
+            var effectiveUnit = rawUnit || storedId.unit || '';
             var acctInfo = (typeof cfg.getAccountSummary === 'function') ? cfg.getAccountSummary() : {};
             var isOnlineMode = (typeof cfg.isOnlineMode === 'function') ? Boolean(cfg.isOnlineMode()) : !/^(localhost|127\.0\.0\.1)$/i.test(String(global.location.hostname || ''));
-            var effectiveTester = isOnlineMode ? (acctInfo.accountLabel || tester) : tester;
+            var tester = effectiveTester || (acctInfo.accountLabel || 'Penguji UAT');
             var kodeUji = isOnlineMode ? '' : ((typeof cfg.getKodeUji === 'function') ? cfg.getKodeUji() : '-');
             var modulName = (typeof cfg.getModuleName === 'function') ? cfg.getModuleName() : 'SIMRS UAT';
             var savedList = (typeof cfg.getEvaluations === 'function') ? (cfg.getEvaluations() || []) : [];
@@ -412,7 +422,7 @@
                     + '  <span class="pull-right text-muted" style="font-size:11.5px;"><i class="fa fa-clock-o"></i> ' + esc(rec.created_at) + '</span>'
                     + '</div>'
                     + '<div class="box-body" style="padding:10px 14px; font-size:12.5px;">'
-                    + '  <div style="margin-bottom:6px; color:#475569;"><strong>Penguji:</strong> ' + esc(rec.tester) + ' &bull; <strong>Role/Layout:</strong> ' + esc(rec.role_name) + ' (<code>' + esc(rec.layout_mode) + '</code>) &bull; <strong>Fokus:</strong> ' + esc(rec.kategori_fokus || 'Umum') + '</div>'
+                    + '  <div style="margin-bottom:6px; color:#475569;"><strong>Penguji:</strong> ' + esc((rec.tester_name || rec.tester || '-') + (rec.tester_unit ? (' (' + rec.tester_unit + ')') : '')) + ' &bull; <strong>Role/Layout:</strong> ' + esc(rec.role_name) + ' (<code>' + esc(rec.layout_mode) + '</code>) &bull; <strong>Fokus:</strong> ' + esc(rec.kategori_fokus || 'Umum') + '</div>'
                     + '  <div class="row">'
                     + '    <div class="col-md-4"><div style="background:#f0fdf4; border:1px solid #bbf7d0; padding:7px 9px; border-radius:4px;"><strong><i class="fa fa-thumbs-up text-green"></i> Yang Sudah Baik:</strong><br>' + esc(rec.komentar_baik || '-') + '</div></div>'
                     + '    <div class="col-md-4"><div style="background:#fef2f2; border:1px solid #fecaca; padding:7px 9px; border-radius:4px;"><strong><i class="fa fa-bug text-red"></i> Kendala / Bug:</strong><br>' + esc(rec.komentar_kendala || '-') + '</div></div>'
@@ -488,7 +498,7 @@
                 + '      </div>'
                 + '      <div class="box-body">'
                 + '        <div class="alert alert-info" style="padding:9px 12px; font-size:12.5px; margin-bottom:12px;">'
-                + '          <i class="fa fa-user-circle"></i> <strong>Identitas Penilai Aktif:</strong> Penguji <strong>' + esc(tester) + '</strong> &bull; Akun: <strong>' + esc(acctInfo.accountLabel || '-') + '</strong> &bull; Role: <strong>' + esc(acctInfo.roleName || '-') + '</strong> (<code>' + esc(acctInfo.layoutMode || '-') + '</code>)'
+                + '          <i class="fa fa-user-circle"></i> <strong>Penguji Aktif:</strong> <strong>' + esc(effectiveTester || 'Belum diisi') + '</strong>' + (effectiveUnit ? (' (<strong>' + esc(effectiveUnit) + '</strong>)') : '') + ' &bull; Akun Simulasi Diuji: <strong>' + esc(acctInfo.accountLabel || '-') + '</strong> &bull; Role: <strong>' + esc(acctInfo.roleName || '-') + '</strong>'
                 + '        </div>'
                 + '        <p style="font-size:12px; color:#475569; margin-bottom:10px;"><strong>Skala Likert:</strong> <code>1 = STS</code>, <code>2 = TS</code>, <code>3 = N</code>, <code>4 = S</code>, <code>5 = SS</code>.</p>'
                 + '        <div class="table-responsive"><table class="table table-bordered table-hover" id="tableLikertUat">'
@@ -549,11 +559,14 @@
                     + '          <option value="Bug / Ketidaksesuaian Teknis">Bug / Ketidaksesuaian Teknis</option>')
                 + '        </select>'
                 + '      </div>'
-                + '      <div class="col-md-8 form-group"><label>Nama Penguji Tercatat</label>'
-                + '        <input type="text" id="evalNamaPengujiInput" class="form-control" value="' + esc(effectiveTester) + '" ' + (isOnlineMode ? 'readonly style="background:#f8fafc;"' : 'required') + ' placeholder="Nama Anda / Unit / Profesi">'
-                + (isOnlineMode ? '<small class="text-muted"><i class="fa fa-shield text-green"></i> Mode Online (0% PII): identitas pengiriman otomatis memakai inisial akun UAT terdaftar.</small>' : '')
+                + '      <div class="col-md-4 form-group"><label>3. Nama Penguji <span class="text-danger">*</span></label>'
+                + '        <input type="text" id="evalNamaPengujiInput" class="form-control" value="' + esc(effectiveTester) + '" required maxlength="120" placeholder="Nama asli / panggilan / inisial Anda">'
+                + '      </div>'
+                + '      <div class="col-md-4 form-group"><label>4. Unit / Ruangan Kerja <span class="text-danger">*</span></label>'
+                + '        <input type="text" id="evalUnitPengujiInput" class="form-control" value="' + esc(effectiveUnit) + '" required maxlength="150" placeholder="Contoh: R. Kutilang / IGD / Farmasi">'
                 + '      </div>'
                 + '    </div>'
+                + '    <div style="font-size:11.5px; color:#475569; margin:-6px 0 12px;"><i class="fa fa-info-circle text-primary"></i> Nama &amp; Unit Penguji mencatat siapa yang memberi penilaian (terpisah dari akun simulasi <strong>' + esc(acctInfo.accountLabel || '-') + '</strong> yang sedang Anda coba).</div>'
                 + '    <div class="row">'
                 + '      <div class="col-md-4 form-group">'
                 + '        <label><i class="fa fa-thumbs-up text-green"></i> Hal yang Sudah Baik / Memudahkan</label>'
@@ -745,6 +758,23 @@
                     }
                     return;
                 }
+                var testerNmVal = $.trim($('#evalNamaPengujiInput').val());
+                var testerUnVal = $.trim($('#evalUnitPengujiInput').val());
+                if (!testerNmVal || !testerUnVal) {
+                    if (global.Swal) {
+                        global.Swal.fire('Identitas Penguji Belum Lengkap', 'Mohon isi Nama Penguji dan Unit / Ruangan Kerja Anda agar Tim IT tahu dari unit mana masukan ini berasal.', 'warning');
+                    }
+                    if (!testerNmVal) $('#evalNamaPengujiInput').focus();
+                    else $('#evalUnitPengujiInput').focus();
+                    return;
+                }
+                if (global.SimrsUatClient && typeof global.SimrsUatClient.saveTesterIdentity === 'function') {
+                    global.SimrsUatClient.saveTesterIdentity(testerNmVal, testerUnVal);
+                }
+                if (typeof cfg.onTesterIdentityChange === 'function') {
+                    cfg.onTesterIdentityChange(testerNmVal, testerUnVal);
+                }
+
                 var kBaik = $.trim($('#evalKomentarBaik').val());
                 var kKendala = $.trim($('#evalKomentarKendala').val());
                 var kSaran = $.trim($('#evalKomentarSaran').val());
@@ -766,7 +796,9 @@
                     eval_uid: (global.SimrsUatClient && global.SimrsUatClient.makeEventUid) ? global.SimrsUatClient.makeEventUid('EVAL') : ('EVAL-' + Date.now()),
                     type: 'uat_evaluation',
                     created_at: stamp,
-                    tester: isOnlineMode ? (acctInfo.accountLabel || effectiveTester) : ($.trim($('#evalNamaPengujiInput').val()) || tester),
+                    tester: testerNmVal,
+                    tester_name: testerNmVal,
+                    tester_unit: testerUnVal,
                     modul: modulName,
                     account_key: acctInfo.acctKey || '',
                     account_label: acctInfo.accountLabel || '-',

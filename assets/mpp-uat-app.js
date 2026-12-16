@@ -66,7 +66,8 @@
         allowedAcctKeys: null,
         allowedAccountsMeta: null,
         isLocalOpenMode: false,
-        testerName: 'Tim MPP',
+        testerName: '',
+        testerUnit: '',
         route: { page: 'dashboard', no_reg: '', tab: 'form_a', sub_label: '' },
         charts: { bulan: null, tahun: null, masalah: null },
         dtMpp: null,
@@ -88,8 +89,13 @@
                 self._flushPendingChecklist(true);
             });
 
+            var storedId = (global.SimrsUatClient && global.SimrsUatClient.readTesterIdentity)
+                ? global.SimrsUatClient.readTesterIdentity()
+                : { name: '', unit: '' };
+            this.testerName = (handoff && handoff.tester) || storedId.name || '';
+            this.testerUnit = (handoff && handoff.unit) || storedId.unit || '';
+
             if (handoff && handoff.kode) {
-                this.testerName = handoff.tester || 'Tim MPP';
                 this.unlockWithKode(handoff.kode, this.testerName, true);
                 return;
             }
@@ -113,9 +119,12 @@
                 .catch(function () {
                     $('#appShellWrap').hide();
                     $('#loginScreen').show();
+                    $('#gateSecurityNote').show();
                     $('#loginAccountWrap').hide();
+                    $('#loginTesterName, #loginTesterUnit').prop('required', false);
                     $('#gateKodeWrap').show();
                     $('#gateKodeInput').prop('required', true);
+                    $('#btnSimLogin').html('<i class="fa fa-unlock-alt"></i> Buka Sesi UAT');
                 });
         },
 
@@ -279,22 +288,27 @@
                 .then(function (payload) {
                     self.isLocalOpenMode = false;
                     self.kodeUji = normKode;
-                    self.testerName = $.trim(tester) || 'Tim MPP';
-                    global.SimrsUatClient.saveSessionHandoff(normKode, self.testerName);
+                    var cleanTester = $.trim(tester);
+                    if (cleanTester && !/^(Tim MPP|Penguji UAT|Penguji RSJ)$/i.test(cleanTester)) {
+                        self.testerName = cleanTester;
+                    }
+                    global.SimrsUatClient.saveSessionHandoff(normKode, self.testerName || undefined, self.testerUnit || undefined);
                     self._initFromPayload(payload);
-                    $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
+                    $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Buka Sesi UAT');
                     self.isLoggedInSession = false;
                     $('#appShellWrap').hide();
                     $('#loginScreen').show();
                     self.renderLoginScreen();
                 })
                 .catch(function (err) {
-                    $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
+                    $btn.prop('disabled', false).html('<i class="fa fa-unlock-alt"></i> Buka Sesi UAT');
                     if (isAutoSso) {
                         $('#gateSuccessBox').hide().empty();
+                        $('#gateSecurityNote').show();
                         $('#appShellWrap').hide();
                         $('#loginScreen').show();
                         $('#loginAccountWrap').hide();
+                        $('#loginTesterName, #loginTesterUnit').prop('required', false);
                         $('#gateKodeWrap').show();
                         $('#gateKodeInput').prop('required', true);
                     }
@@ -389,6 +403,7 @@
                 global.SimrsUatFeedbackWidget.init({
                     openTriggerSelector: '.js-open-feedback',
                     getTesterName: function () { return self.testerName; },
+                    getTesterUnit: function () { return self.testerUnit; },
                     getKodeUji: function () { return self.isLocalOpenMode ? self.kodeUji : '-'; },
                     getModuleId: function () { return 'mpp-v2-1'; },
                     getSessionId: function () { return self.activeSessionId || ''; },
@@ -491,14 +506,25 @@
             $('#gateKodeInput').prop('required', false);
             $('#gateError').hide();
             if (!this.isLocalOpenMode) {
-                var sesTxt = this.activeSessionTitle ? ('Sesi aktif: <strong>' + esc(this.activeSessionTitle) + '</strong>. ') : '';
+                $('#gateSecurityNote').hide();
+                var sesTxt = this.activeSessionTitle ? ('Sesi aktif: <strong>' + esc(this.activeSessionTitle) + '</strong>.<br>') : '';
                 $('#gateSuccessBox').html(
-                    '<i class="fa fa-check-circle"></i> <strong>Kode Uji Berhasil Diverifikasi!</strong> ' + sesTxt
-                    + '<div style="margin-top:4px;">Langkah berikutnya: pilih <strong>Nama Petugas MPP</strong> di bawah ini, lalu klik tombol <strong>Masuk Simulasi UAT MPP v2.1</strong> untuk masuk ke halaman UAT.</div>'
+                    '<i class="fa fa-check-circle"></i> <strong>Kode Uji Berhasil Diverifikasi!</strong><br>' + sesTxt
+                    + '<div style="margin-top:4px; line-height:1.45;"><strong>Langkah berikutnya:</strong><br>'
+                    + '1. Isi <strong>Nama</strong> (boleh asli/lengkap/panggilan/inisial) &amp; <strong>Unit/Ruangan Kerja</strong> Anda.<br>'
+                    + '2. Pilih <strong>Akun Simulasi MPP / Profesi</strong> yang ingin dicoba (bebas dipilih &amp; bisa ganti-ganti lewat tombol <em>Ganti Akun</em>).<br>'
+                    + '3. Klik tombol biru di bawah untuk masuk ke simulasi. Setelah mencoba, klik <strong>Evaluasi UAT</strong> di pita paling atas.</div>'
                 ).show();
             } else {
+                $('#gateSecurityNote').show();
                 $('#gateSuccessBox').hide().empty();
             }
+            var storedId = (global.SimrsUatClient && global.SimrsUatClient.readTesterIdentity)
+                ? global.SimrsUatClient.readTesterIdentity()
+                : { name: '', unit: '' };
+            $('#loginTesterName').val(this.testerName || storedId.name || '').prop('required', !this.isLocalOpenMode);
+            $('#loginTesterUnit').val(this.testerUnit || storedId.unit || '').prop('required', !this.isLocalOpenMode);
+            $('#btnSimLogin').html('<i class="fa fa-sign-in"></i> Masuk Simulasi UAT MPP v2.1');
             $('#loginAccountWrap').show();
 
             var dokterOpts = [];
@@ -579,6 +605,8 @@
                     acct_key: (acct && acct.acct_key) || (this.state && this.state.accounts_config && this.state.accounts_config.active_acct_key) || '',
                     display_label_uat: officialDisp,
                     display_alias: officialDisp,
+                    tester_name: this.testerName || '',
+                    tester_unit: this.testerUnit || '',
                     role_name: (roleObj && roleObj.nama_role) || '',
                     layout_mode: layoutMode === 'topnav' ? 'Topnav Ungu' : 'Sidebar Hijau',
                     event_type: String(eventType || 'login'),
@@ -660,11 +688,6 @@
         loginAsAccount: function (acctKey) {
             this.isLoggedInSession = true;
             this.state.session_logged_in = true;
-            var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
-            var found = accts.find(function (a) { return a.acct_key === acctKey; });
-            if (found) {
-                this.testerName = found.display_name;
-            }
             global.MppAccountsEngine.selectAccount(acctKey);
             this._trackUatEvent('login', { acct_key: acctKey });
             var fbCfg = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
@@ -777,6 +800,12 @@
                             $('html, body, .wrapper').scrollTop(0);
                         },
                         getTesterName: function () { return self.testerName; },
+                        getTesterUnit: function () { return self.testerUnit; },
+                        onTesterIdentityChange: function (nm, un) {
+                            self.testerName = nm;
+                            self.testerUnit = un;
+                            self._renderSimBar();
+                        },
                         getKodeUji: function () { return self.isLocalOpenMode ? self.kodeUji : '-'; },
                         getModuleName: function () { return 'SIMRS Modul MPP v2.1'; },
                         isOnlineMode: function () { return !self.isLocalOpenMode; },
@@ -912,11 +941,13 @@
             if (!isAdmin) {
                 $bar.addClass('uat-sim-bar-compact').html(
                     '<div class="uat-sim-left">'
-                    + '<span class="uat-pill" style="background:#7c3aed; border-color:#a78bfa; font-weight:700;"><i class="fa fa-flask"></i> MODE SIMULASI UAT (0% PII)</span>'
-                    + '<span style="color:#cbd5e1; font-size:11px;"><i class="fa fa-shield text-green"></i> Data pasien fiktif khusus uji coba</span>'
+                    + '<span class="uat-pill" style="background:#7c3aed; border-color:#a78bfa; font-weight:700;"><i class="fa fa-flask"></i> MODE SIMULASI UAT</span>'
+                    + (this.testerName ? ('<span class="uat-pill"><i class="fa fa-user"></i> ' + esc(this.testerName) + (this.testerUnit ? (' &bull; ' + esc(this.testerUnit)) : '') + '</span>') : '')
+                    + '<span class="uat-pill"><i class="fa fa-id-badge"></i> ' + esc(acct ? acct.display_name : '-') + '</span>'
                     + '</div>'
                     + '<div class="uat-sim-right">'
                     + evalBtnHtml
+                    + '<button type="button" class="btn btn-xs btn-info js-open-acct-picker"><i class="fa fa-users"></i> Ganti Akun</button>'
                     + dateStepperHtml
                     + '<button type="button" class="btn btn-xs btn-danger js-reset-sim"><i class="fa fa-refresh"></i> Reset Data Uji</button>'
                     + (this.isLocalOpenMode ? '' : '<button type="button" class="btn btn-xs btn-default js-exit-portal"><i class="fa fa-key"></i> Keluar</button>')
@@ -2836,8 +2867,32 @@
             $('#formSimrsLogin').on('submit', function (e) {
                 e.preventDefault();
                 if ($('#gateKodeWrap').is(':visible')) {
-                    self.unlockWithKode($('#gateKodeInput').val(), 'Tim MPP', false);
+                    self.unlockWithKode($('#gateKodeInput').val(), self.testerName || '', false);
                     return;
+                }
+                if (!self.isLocalOpenMode) {
+                    var tName = $.trim($('#loginTesterName').val());
+                    var tUnit = $.trim($('#loginTesterUnit').val());
+                    if (!tName || !tUnit) {
+                        $('#gateError').text('Mohon isi Nama Anda dan Unit / Ruangan Kerja terlebih dahulu agar hasil Evaluasi UAT jelas berasal dari unit mana.').show();
+                        if (!tName) $('#loginTesterName').focus();
+                        else $('#loginTesterUnit').focus();
+                        return;
+                    }
+                    $('#gateError').hide();
+                    self.testerName = tName;
+                    self.testerUnit = tUnit;
+                    if (global.SimrsUatClient && global.SimrsUatClient.saveTesterIdentity) {
+                        global.SimrsUatClient.saveTesterIdentity(tName, tUnit);
+                    }
+                } else {
+                    var optName = $.trim($('#loginTesterName').val());
+                    var optUnit = $.trim($('#loginTesterUnit').val());
+                    if (optName) self.testerName = optName;
+                    if (optUnit) self.testerUnit = optUnit;
+                    if ((optName || optUnit) && global.SimrsUatClient && global.SimrsUatClient.saveTesterIdentity) {
+                        global.SimrsUatClient.saveTesterIdentity(self.testerName, self.testerUnit);
+                    }
                 }
                 var acctKey = $('#loginAccountSelect').val();
                 if (!acctKey) return;
@@ -2955,11 +3010,14 @@
                     self.state.session_logged_in = false;
                     self._saveState();
                     $('#gateSuccessBox').hide().empty();
+                    $('#gateSecurityNote').show();
                     $('#appShellWrap').hide();
                     $('#loginScreen').show();
                     $('#loginAccountWrap').hide();
+                    $('#loginTesterName, #loginTesterUnit').prop('required', false);
                     $('#gateKodeWrap').show();
                     $('#gateKodeInput').prop('required', true);
+                    $('#btnSimLogin').html('<i class="fa fa-unlock-alt"></i> Buka Sesi UAT');
                 });
             });
 

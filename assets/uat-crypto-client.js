@@ -150,23 +150,73 @@
             });
     }
 
+    var LS_TESTER_ID_KEY = 'simrs_uat_last_tester_identity_v1';
+
+    function readTesterIdentity() {
+        var name = '';
+        var unit = '';
+        try {
+            name = sessionStorage.getItem('simrs_uat_tester') || '';
+            unit = sessionStorage.getItem('simrs_uat_tester_unit') || '';
+        } catch (e) {}
+        if (!name || !unit) {
+            try {
+                var raw = localStorage.getItem(LS_TESTER_ID_KEY);
+                if (raw) {
+                    var obj = JSON.parse(raw);
+                    if (obj && typeof obj === 'object') {
+                        if (!name && obj.name) name = String(obj.name);
+                        if (!unit && obj.unit) unit = String(obj.unit);
+                    }
+                }
+            } catch (e) {}
+        }
+        return { name: String(name || '').trim(), unit: String(unit || '').trim() };
+    }
+
+    function saveTesterIdentity(name, unit) {
+        var n = String(name || '').trim().slice(0, 120);
+        var u = String(unit || '').trim().slice(0, 150);
+        try {
+            if (n) sessionStorage.setItem('simrs_uat_tester', n);
+            else sessionStorage.removeItem('simrs_uat_tester');
+            if (u) sessionStorage.setItem('simrs_uat_tester_unit', u);
+            else sessionStorage.removeItem('simrs_uat_tester_unit');
+        } catch (e) {}
+        try {
+            if (n || u) {
+                localStorage.setItem(LS_TESTER_ID_KEY, JSON.stringify({ name: n, unit: u }));
+            }
+        } catch (e) {}
+        return { name: n, unit: u };
+    }
+
     function readSessionHandoff() {
+        var id = readTesterIdentity();
         try {
             return {
                 kode: sessionStorage.getItem('simrs_uat_kode') || '',
-                tester: sessionStorage.getItem('simrs_uat_tester') || '',
+                tester: id.name || '',
+                unit: id.unit || '',
                 portalUrl: sessionStorage.getItem('simrs_uat_portal_url') || ''
             };
         } catch (e) {
-            return { kode: '', tester: '', portalUrl: '' };
+            return { kode: '', tester: id.name || '', unit: id.unit || '', portalUrl: '' };
         }
     }
 
-    function saveSessionHandoff(kode, tester) {
+    function saveSessionHandoff(kode, tester, unit) {
         try {
             sessionStorage.setItem('simrs_uat_kode', String(kode || '').toUpperCase());
-            sessionStorage.setItem('simrs_uat_tester', String(tester || 'Penguji RSJ'));
         } catch (e) {}
+        if (tester !== undefined || unit !== undefined) {
+            var cur = readTesterIdentity();
+            var nextName = tester !== undefined ? String(tester || '').trim() : cur.name;
+            var nextUnit = unit !== undefined ? String(unit || '').trim() : cur.unit;
+            if (nextName || nextUnit) {
+                saveTesterIdentity(nextName, nextUnit);
+            }
+        }
     }
 
     function clearSessionHandoffAndRedirect(onLocalLock) {
@@ -175,6 +225,7 @@
             portalUrl = sessionStorage.getItem('simrs_uat_portal_url') || '';
             sessionStorage.removeItem('simrs_uat_kode');
             sessionStorage.removeItem('simrs_uat_tester');
+            sessionStorage.removeItem('simrs_uat_tester_unit');
             sessionStorage.removeItem('simrs_uat_portal_url');
         } catch (e) {}
         if (portalUrl) {
@@ -583,6 +634,8 @@
         decryptEncFile: decryptEncFile,
         computeSessionCodeHash: computeSessionCodeHash,
         decryptWrappedBundle: decryptWrappedBundle,
+        readTesterIdentity: readTesterIdentity,
+        saveTesterIdentity: saveTesterIdentity,
         readSessionHandoff: readSessionHandoff,
         saveSessionHandoff: saveSessionHandoff,
         clearSessionHandoffAndRedirect: clearSessionHandoffAndRedirect,
