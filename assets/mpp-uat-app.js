@@ -95,6 +95,15 @@
             this.testerName = (handoff && handoff.tester) || storedId.name || '';
             this.testerUnit = (handoff && handoff.unit) || storedId.unit || '';
 
+            var wantEvalTab = false;
+            try {
+                wantEvalTab = new URLSearchParams(global.location.search).get('uat_page') === 'uat_evaluation';
+            } catch (e) {}
+            this._bootTargetEvalTab = wantEvalTab;
+            this._bootEvalHandoff = (wantEvalTab && global.SimrsUatClient && global.SimrsUatClient.readEvalTabHandoff)
+                ? global.SimrsUatClient.readEvalTabHandoff(true)
+                : null;
+
             if (handoff && handoff.kode) {
                 this.unlockWithKode(handoff.kode, this.testerName, true);
                 return;
@@ -110,6 +119,11 @@
                     self.isLocalOpenMode = true;
                     self.kodeUji = 'LOCAL-UAT';
                     self._initFromPayload(payload);
+                    if (self._bootTargetEvalTab) {
+                        self._bootTargetEvalTab = false;
+                        self._enterEvalTabDirectly();
+                        return;
+                    }
                     // Selalu mulai dari halaman login dropdown saat halaman baru dibuka/refresh
                     self.isLoggedInSession = false;
                     $('#appShellWrap').hide();
@@ -295,6 +309,11 @@
                     global.SimrsUatClient.saveSessionHandoff(normKode, self.testerName || undefined, self.testerUnit || undefined);
                     self._initFromPayload(payload);
                     $btn.prop('disabled', false).html('<i class="fa fa-sign-in"></i> Buka Sesi UAT');
+                    if (isAutoSso && self._bootTargetEvalTab) {
+                        self._bootTargetEvalTab = false;
+                        self._enterEvalTabDirectly();
+                        return;
+                    }
                     self.isLoggedInSession = false;
                     $('#appShellWrap').hide();
                     $('#loginScreen').show();
@@ -685,6 +704,30 @@
             }
         },
 
+        _enterEvalTabDirectly: function () {
+            var eh = this._bootEvalHandoff || {};
+            this._bootEvalHandoff = null;
+            var accts = (this.state && this.state.accounts_config && this.state.accounts_config.accounts) || [];
+            var pickedKey = (eh.acctKey && accts.some(function (a) { return a.acct_key === eh.acctKey; }))
+                ? eh.acctKey
+                : ((this.state && this.state.accounts_config && this.state.accounts_config.active_acct_key) || (accts[0] ? accts[0].acct_key : ''));
+            if (!pickedKey) {
+                this.isLoggedInSession = false;
+                $('#appShellWrap').hide();
+                $('#loginScreen').show();
+                this.renderLoginScreen();
+                return;
+            }
+            global.MppAccountsEngine.selectAccount(pickedKey, eh.roleName || undefined);
+            this.isLoggedInSession = true;
+            this.state.session_logged_in = true;
+            this.route = { page: 'uat_evaluation', no_reg: '', tab: 'form_a', sub_label: '' };
+            $('#loginScreen').hide();
+            $('#appShellWrap').show();
+            this.renderAll();
+            global.scrollTo(0, 0);
+        },
+
         loginAsAccount: function (acctKey) {
             this.isLoggedInSession = true;
             this.state.session_logged_in = true;
@@ -788,6 +831,21 @@
                     var fbCfgRef = global.SIMRS_UAT_FEEDBACK_CFG || global.SIMRS_UAT_FEEDBACK_CONFIG || {};
                     global.SimrsUatEvaluationForm.renderPage($('#simrsMainContent'), {
                         homeNav: 'mpp_dashboard',
+                        onOpenNewTab: function () {
+                            if (!self.isLocalOpenMode && global.SimrsUatClient && global.SimrsUatClient.saveSessionHandoff) {
+                                global.SimrsUatClient.saveSessionHandoff(self.kodeUji, self.testerName || undefined, self.testerUnit || undefined);
+                            }
+                            if (global.SimrsUatClient && global.SimrsUatClient.saveEvalTabHandoff) {
+                                global.SimrsUatClient.saveEvalTabHandoff({
+                                    targetPage: 'uat_evaluation',
+                                    acctKey: acct ? acct.acct_key : '',
+                                    roleName: roleObj ? roleObj.nama_role : ''
+                                });
+                            }
+                            var u = new URL(global.location.href);
+                            u.searchParams.set('uat_page', 'uat_evaluation');
+                            global.open(u.toString(), '_blank');
+                        },
                         onExit: function () {
                             var a = global.MppAccountsEngine.getActiveAccount();
                             self.route = {

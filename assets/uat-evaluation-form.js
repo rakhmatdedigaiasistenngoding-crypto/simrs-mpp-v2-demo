@@ -460,6 +460,7 @@
                 + '      <button type="button" id="btnUatExportPdf" class="btn btn-danger btn-sm"><i class="fa fa-file-pdf-o"></i> Unduh PDF</button>'
                 + '      <button type="button" id="btnUatExportWord" class="btn btn-primary btn-sm"><i class="fa fa-file-word-o"></i> Unduh Word (.doc)</button>'
                 + '      <button type="button" id="btnUatPrintDirect" class="btn btn-success btn-sm"><i class="fa fa-print"></i> Print Langsung</button>'
+                + '      <button type="button" id="btnUatEvalNewTab" class="btn btn-info btn-sm" title="Buka halaman Evaluasi UAT di tab baru agar bisa diisi sambil mencoba simulasi"><i class="fa fa-external-link"></i> Buka di Tab Baru</button>'
                 + '      <button type="button" id="btnUatEvalExitTop" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> Keluar / Kembali ke UAT</button>'
                 + '    </div>'
                 + '  </div>'
@@ -649,6 +650,16 @@
                 var fm = selectedFillMode();
                 var printHtml = self._buildPrintableDocumentHtml(fm, false);
                 self._openPrintOrFallback(printHtml, 'Print Form UAT ' + modulName + ' (' + (fm === 'kosong' ? 'Kosong' : 'Terisi') + ')');
+            });
+
+            $('#btnUatEvalNewTab').on('click', function () {
+                if (typeof cfg.onOpenNewTab === 'function') {
+                    cfg.onOpenNewTab();
+                    return;
+                }
+                var u = new URL(global.location.href);
+                u.searchParams.set('uat_page', 'uat_evaluation');
+                global.open(u.toString(), '_blank');
             });
 
             $('#btnUatEvalExitTop, #btnUatEvalCancelBottom').on('click', function () {

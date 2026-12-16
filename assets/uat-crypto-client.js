@@ -219,6 +219,30 @@
         }
     }
 
+    function saveEvalTabHandoff(ctx) {
+        try {
+            var c = ctx || {};
+            sessionStorage.setItem('simrs_uat_eval_handoff', JSON.stringify({
+                targetPage: String(c.targetPage || 'uat_evaluation'),
+                acctKey: String(c.acctKey || ''),
+                roleName: String(c.roleName || ''),
+                ts: Date.now()
+            }));
+        } catch (e) {}
+    }
+
+    function readEvalTabHandoff(consume) {
+        try {
+            var raw = sessionStorage.getItem('simrs_uat_eval_handoff');
+            if (consume) sessionStorage.removeItem('simrs_uat_eval_handoff');
+            if (!raw) return null;
+            var obj = JSON.parse(raw);
+            return (obj && typeof obj === 'object') ? obj : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     function clearSessionHandoffAndRedirect(onLocalLock) {
         var portalUrl = '';
         try {
@@ -226,6 +250,7 @@
             sessionStorage.removeItem('simrs_uat_kode');
             sessionStorage.removeItem('simrs_uat_tester');
             sessionStorage.removeItem('simrs_uat_tester_unit');
+            sessionStorage.removeItem('simrs_uat_eval_handoff');
             sessionStorage.removeItem('simrs_uat_portal_url');
         } catch (e) {}
         if (portalUrl) {
@@ -636,6 +661,8 @@
         decryptWrappedBundle: decryptWrappedBundle,
         readTesterIdentity: readTesterIdentity,
         saveTesterIdentity: saveTesterIdentity,
+        saveEvalTabHandoff: saveEvalTabHandoff,
+        readEvalTabHandoff: readEvalTabHandoff,
         readSessionHandoff: readSessionHandoff,
         saveSessionHandoff: saveSessionHandoff,
         clearSessionHandoffAndRedirect: clearSessionHandoffAndRedirect,
